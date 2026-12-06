@@ -36,12 +36,17 @@ Studio produksi video storytelling YouTube berbasis AI untuk membuat naskah mult
   - **Google Calendar:** Jadwalkan tanggal rilis episode.
   - **YouTube:** Unggah video beserta judul, deskripsi, dan tag SEO langsung ke channel Anda.
 
+### 6. Kontrol Akses AI & Perlindungan Kuota (Allowlist)
+- **Wajib Login Google Terverifikasi:** Seluruh endpoint Gemini AI di server memverifikasi Firebase ID Token pengguna sebelum memproses permintaan.
+- **Daftar Izin Email (Allowlist) Pemilik:** Hanya email pemilik studio atau email Google yang didaftarkan melalui panel **Kontrol Akses AI** di tab **Integrasi** (maupun variabel `ALLOWED_EMAILS`) yang dapat menggunakan kuota AI.
+- **Rate Limiter Per Pengguna:** Pembatasan jumlah permintaan AI per jam untuk mencegah pemborosan kuota otomatis maupun penyalahgunaan.
+
 ---
 
 ## Arsitektur & Teknologi
 
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, Lucide Icons, Motion
-- **Backend Proxy & AI Server:** Node.js, Express, `@google/genai` (Gemini 4 Hydrogen & Gemini 3.8 Flash Lite TTS)
+- **Backend Proxy & AI Server:** Node.js, Express, `firebase-admin` (verifikasi token), `@google/genai` (Gemini 4 Hydrogen & Gemini 3.8 Flash Lite TTS)
 - **Rendering Media Client-Side:** HTML5 Canvas 2D, Web Audio API, MediaRecorder API, IndexedDB (`mediaCache`)
 - **Database & Autentikasi:** Firebase Authentication (Google Sign-In) & Cloud Firestore
 
@@ -66,6 +71,7 @@ Studio produksi video storytelling YouTube berbasis AI untuk membuat naskah mult
     │   ├── WatermarkStudio.tsx  # Editor watermark + Sinkron Logo dari YouTube
     │   ├── MonetizationPanel.tsx# Checklist monetisasi, ekspor .srt, thumbnail, & SEO
     │   ├── IntegrationsHub.tsx  # Koneksi Google Workspace & YouTube
+    │   ├── AccessControlPanel.tsx# Manajemen daftar izin email pengguna (Allowlist AI)
     │   ├── ProjectsView.tsx     # Manajemen daftar proyek tersimpan
     │   ├── ConfirmActionModal.tsx
     │   └── ErrorBoundary.tsx
@@ -104,6 +110,7 @@ Studio produksi video storytelling YouTube berbasis AI untuk membuat naskah mult
    ```env
    GEMINI_API_KEY="MASUKKAN_GEMINI_API_KEY_ANDA"
    APP_URL="http://localhost:3000"
+   ALLOWED_EMAILS=""
    ```
 
 4. **Jalankan mode pengembangan (port 3000):**
@@ -129,17 +136,19 @@ Studio produksi video storytelling YouTube berbasis AI untuk membuat naskah mult
 | Method | Endpoint | Fungsi |
 | :--- | :--- | :--- |
 | `GET` | `/api/health` | Memeriksa status server dan ketersediaan `GEMINI_API_KEY`. |
-| `POST` | `/api/story/generate` | Membuat judul, metadata SEO YouTube, serta daftar adegan lengkap dengan durasi, gerak kamera, dan efek atmosfer. |
-| `POST` | `/api/scene/svg` | Menghasilkan ilustrasi SVG sinematik unik per adegan sesuai gaya visual dan narasi. |
-| `POST` | `/api/scene/rewrite` | Menyusun ulang atau menerjemahkan narasi satu adegan dengan gaya bahasa dokumenter. |
-| `POST` | `/api/scene/tts` | Menghasilkan audio sulih suara (WAV/base64) menggunakan model Gemini TTS. |
-| `GET` | `/api/youtube/avatar` | Mengambil gambar profil channel YouTube dari host resmi CDN YouTube agar aman dirender pada `<canvas>` tanpa kendala CORS. |
+| `GET` | `/api/access/status` | Memeriksa status izin akses AI untuk pengguna Google yang sedang login. |
+| `POST` | `/api/story/generate` | Membuat judul, metadata SEO YouTube, serta daftar adegan lengkap dengan durasi, gerak kamera, dan efek atmosfer *(dilindungi allowlist & rate limit)*. |
+| `POST` | `/api/scene/svg` | Menghasilkan ilustrasi SVG sinematik unik per adegan sesuai gaya visual dan narasi *(dilindungi allowlist & rate limit)*. |
+| `POST` | `/api/scene/rewrite` | Menyusun ulang atau menerjemahkan narasi satu adegan dengan gaya bahasa dokumenter *(dilindungi allowlist & rate limit)*. |
+| `POST` | `/api/scene/tts` | Menghasilkan audio sulih suara (WAV/base64) menggunakan model Gemini TTS *(dilindungi allowlist & rate limit)*. |
+| `GET` | `/api/youtube/avatar` | Mengambil gambar profil channel YouTube dari host resmi CDN YouTube agar aman dirender pada `<canvas>` tanpa kendala CORS *(dilindungi allowlist)*. |
 
 ---
 
 ## Catatan Keamanan & OAuth Google
 
 - **Kerahasiaan API Key:** `GEMINI_API_KEY` hanya dipakai di sisi server (`server.ts`) dan tidak pernah diekspos ke kode frontend.
+- **Perlindungan Kuota & Allowlist:** Seluruh endpoint AI dan proxy avatar mewajibkan `Authorization: Bearer <Firebase ID Token>` dengan email terverifikasi yang cocok dengan pemilik studio, daftar `ALLOWED_EMAILS`, atau koleksi `allowedUsers` di Firestore.
 - **Login Bertingkat:** Tombol masuk utama menggunakan autentikasi dasar Google/Firebase untuk akses database pribadi (Firestore), sementara izin sensitif seperti Google Drive, Docs, Sheets, Calendar, dan YouTube diminta secara terpisah melalui hub integrasi.
 - **Status Uji OAuth (Testing Mode):** Jika aplikasi Google Cloud Anda masih berada pada mode *Testing*, pastikan akun Google pengguna telah ditambahkan ke daftar **Test Users** di Google Cloud Console → *OAuth consent screen* agar tidak terkena blokir otorisasi saat menghubungkan Workspace atau YouTube.
-- **Validasi Firestore:** Akses baca/tulis pada `firestore.rules` dibatasi hanya untuk pemilik dokumen terautentikasi (`request.auth.uid == userId`). Disarankan meninjau kembali aturan keamanan sesuai kebutuhan sebelum dipublikasikan secara luas.
+- **Validasi Firestore:** Akses baca/tulis pada `firestore.rules` dibatasi hanya untuk pemilik dokumen terautentikasi (`request.auth.uid == userId`), sedangkan pengelolaan `allowedUsers` dibatasi khusus untuk email admin terverifikasi tanpa membocorkan daftar email ke pengguna lain. Disarankan meninjau kembali aturan keamanan sesuai kebutuhan sebelum dipublikasikan secara luas.
