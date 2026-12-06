@@ -99,3 +99,19 @@ export interface ConfirmDialogState {
   destructive?: boolean;
   onConfirm: () => Promise<void>;
 }
+
+export interface AllowedUserEntry {
+  email: string;
+  active: boolean;
+  note: string;
+  addedBy: string;
+}
+
+export interface AccessStatusInfo {
+  authorized: boolean;
+  isOwner: boolean;
+  email: string;
+  role: 'owner' | 'allowed' | 'denied';
+  reason?: string;
+}
+

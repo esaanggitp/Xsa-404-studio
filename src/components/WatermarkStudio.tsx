@@ -12,6 +12,7 @@ import {
   Youtube,
 } from 'lucide-react';
 import { WatermarkFontStyle, WatermarkPosition, WatermarkPreset } from '../types/studio';
+import { fetchWithAuth } from '../lib/firebase';
 import { fetchMyYouTubeChannel } from '../lib/googleApis';
 
 interface WatermarkStudioProps {
@@ -128,7 +129,7 @@ export const WatermarkStudio: React.FC<WatermarkStudioProps> = ({
 
       let syncedLogoUrl = activeWatermark.imageDataUrl;
       if (channel.thumbnailUrl) {
-        const proxyRes = await fetch(
+        const proxyRes = await fetchWithAuth(
           `/api/youtube/avatar?url=${encodeURIComponent(channel.thumbnailUrl)}`,
         );
         const proxyData = await proxyRes.json();

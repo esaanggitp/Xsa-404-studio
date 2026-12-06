@@ -326,6 +326,40 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "AllowedUser": {
+      "title": "AllowedUser",
+      "description": "Email allowlist entry managed by the studio owner to grant or revoke AI generation access.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "addedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "active", "note", "addedBy", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -344,6 +378,10 @@
     "/users/{userId}/projects/{projectId}/scenes/{sceneId}": {
       "schema": { "$ref": "#/entities/StoryScene" },
       "description": "Ordered storyboard scenes belonging to a storytelling project."
+    },
+    "/allowedUsers/{emailId}": {
+      "schema": { "$ref": "#/entities/AllowedUser" },
+      "description": "Owner-managed email allowlist entries for AI access control."
     }
   }
 }

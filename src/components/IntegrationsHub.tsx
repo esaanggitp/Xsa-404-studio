@@ -10,7 +10,15 @@ import {
   Youtube,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
-import { ConfirmDialogState, StoryProject, StoryScene, WatermarkPreset, YouTubeChannelInfo } from '../types/studio';
+import {
+  AccessStatusInfo,
+  ConfirmDialogState,
+  StoryProject,
+  StoryScene,
+  WatermarkPreset,
+  YouTubeChannelInfo,
+} from '../types/studio';
+import { AccessControlPanel } from './AccessControlPanel';
 import {
   CalendarEventItem,
   createReleaseCalendarEvent,
@@ -36,6 +44,8 @@ import { GoogleSignInMode } from '../lib/firebase';
 interface IntegrationsHubProps {
   user: User | null;
   accessToken: string | null;
+  accessStatus: AccessStatusInfo | null;
+  onRefreshAccess: () => Promise<void>;
   onGoogleSignIn: (mode?: GoogleSignInMode) => Promise<void>;
   project: StoryProject;
   scenes: StoryScene[];
@@ -52,6 +62,8 @@ interface IntegrationsHubProps {
 export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
   user,
   accessToken,
+  accessStatus,
+  onRefreshAccess,
   onGoogleSignIn,
   project,
   scenes,
@@ -107,10 +119,19 @@ export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
 
   if (!user || !accessToken) {
     return (
-      <div className="bg-[#141821] border border-white/8 rounded-xl p-8 max-w-2xl mx-auto space-y-5">
-        <h2 className="text-xl font-semibold text-white">
-          Hubungkan Google Workspace & YouTube
-        </h2>
+      <div className="max-w-4xl mx-auto space-y-6">
+        {user && (
+          <AccessControlPanel
+            user={user}
+            accessStatus={accessStatus}
+            onRefreshAccess={onRefreshAccess}
+          />
+        )}
+
+        <div className="bg-[#141821] border border-white/8 rounded-xl p-8 space-y-5">
+          <h2 className="text-xl font-semibold text-white">
+            Hubungkan Google Workspace & YouTube
+          </h2>
         <p className="text-sm text-neutral-300 leading-relaxed">
           Pilih tingkat izin untuk menghubungkan Google Drive, Docs, Sheets, Calendar, atau langsung sekaligus dengan upload draf ke YouTube Studio.
         </p>
@@ -169,6 +190,7 @@ export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
             </li>
           </ul>
         </div>
+      </div>
       </div>
     );
   }
@@ -337,6 +359,12 @@ export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
 
   return (
     <div className="space-y-6">
+      <AccessControlPanel
+        user={user}
+        accessStatus={accessStatus}
+        onRefreshAccess={onRefreshAccess}
+      />
+
       {feedback && (
         <div
           className={`rounded-xl px-4 py-3 text-xs border ${

@@ -25,7 +25,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
-import { StoryProject, StoryScene, WatermarkPreset } from '../types/studio';
+import { AllowedUserEntry, StoryProject, StoryScene, WatermarkPreset } from '../types/studio';
 
 const app = initializeApp(firebaseConfig);
 const firestoreDatabaseId =
@@ -174,6 +174,21 @@ export function getCachedGoogleAccessToken(): string | null {
 export async function googleSignOut(): Promise<void> {
   cachedAccessToken = null;
   await signOut(auth);
+}
+
+export async function getFirebaseIdToken(forceRefresh = false): Promise<string | null> {
+  const user = auth.currentUser;
+  if (!user) return null;
+  return await user.getIdToken(forceRefresh);
+}
+
+export async function fetchWithAuth(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  const token = await getFirebaseIdToken();
+  const headers = new Headers(init.headers);
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+  return fetch(input, { ...init, headers });
 }
 
 // --- Firestore CRUD Helpers (adhering strictly to firebase-blueprint.json & firestore.rules) ---
@@ -408,3 +423,79 @@ export async function deleteStoryProject(uid: string, projectId: string): Promis
     handleFirestoreError(err, OperationType.DELETE, path);
   }
 }
+
+// --- Owner-managed AI Access Allowlist Helpers (/allowedUsers/{emailId}) ---
+
+export function normalizeAllowedEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+export function isValidEmailAddress(email: string): boolean {
+  const normalized = normalizeAllowedEmail(email);
+  return (
+    normalized.length >= 3 &&
+    normalized.length <= 120 &&
+    !normalized.includes('..') &&
+    /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(normalized)
+  );
+}
+
+export async function fetchAllowedUsers(): Promise<AllowedUserEntry[]> {
+  const path = 'allowedUsers';
+  try {
+    const q = query(collection(db, 'allowedUsers'), limit(100));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => d.data() as AllowedUserEntry)
+      .sort((a, b) => a.email.localeCompare(b.email));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function upsertAllowedUser(
+  adminUid: string,
+  email: string,
+  note: string,
+  active = true,
+): Promise<void> {
+  const normalizedEmail = normalizeAllowedEmail(email);
+  if (!isValidEmailAddress(normalizedEmail)) {
+    throw new Error('Format alamat email Google tidak valid.');
+  }
+  const path = `allowedUsers/${normalizedEmail}`;
+  const ref = doc(db, 'allowedUsers', normalizedEmail);
+  try {
+    const existing = await getDoc(ref);
+    const cleanNote = note.trim().slice(0, 100);
+    if (existing.exists()) {
+      await updateDoc(ref, {
+        active: Boolean(active),
+        note: cleanNote,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        email: normalizedEmail,
+        active: Boolean(active),
+        note: cleanNote,
+        addedBy: adminUid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function removeAllowedUser(email: string): Promise<void> {
+  const normalizedEmail = normalizeAllowedEmail(email);
+  const path = `allowedUsers/${normalizedEmail}`;
+  try {
+    await deleteDoc(doc(db, 'allowedUsers', normalizedEmail));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+

@@ -5,8 +5,9 @@
 2. A `WatermarkPreset` at `/users/{userId}/watermarkPresets/{presetId}` must have `ownerId == userId == request.auth.uid`, valid `mode` (`text` or `image`), bounded `opacity` (`0.05..1.0`) and `scale` (`0.4..2.0`), and bounded `imageDataUrl` (`<= 160000` chars).
 3. A `StoryProject` at `/users/{userId}/projects/{projectId}` must have `ownerId == userId == request.auth.uid`, bounded `seoTags` (`<= 15`), and immutable `id`, `ownerId`, and `createdAt`.
 4. A `StoryScene` at `/users/{userId}/projects/{projectId}/scenes/{sceneId}` must belong to an existing parent `StoryProject` owned by `request.auth.uid` (verified via `get()`), with matching `projectId` and `ownerId`.
-5. All writes require `request.auth != null` and `request.auth.token.email_verified == true`.
-6. All server timestamps (`createdAt` on create, `updatedAt` on create/update) must strictly equal `request.time`.
+5. An `AllowedUser` at `/allowedUsers/{emailId}` can only be listed, created, updated, or deleted by the verified studio admin (`djez302@gmail.com`). A non-admin verified user may only `get` their own `{emailId}` document (`emailId == request.auth.token.email.lower()`) to verify access, preventing cross-user email scraping.
+6. All writes require `request.auth != null` and `request.auth.token.email_verified == true`.
+7. All server timestamps (`createdAt` on create, `updatedAt` on create/update) must strictly equal `request.time`.
 
 ## 2. The "Dirty Dozen" Attack Payloads (Expected: PERMISSION_DENIED)
 1. **Unauthenticated Read/Write**: `GET /users/alice/projects/p1` with `auth = null`.
@@ -21,3 +22,5 @@
 10. **Timestamp Spoofing**: `CREATE /users/alice/watermarkPresets/w1` with client-supplied past `createdAt` instead of `request.time`.
 11. **Orphaned Scene Write**: `CREATE /users/alice/projects/nonexistent/scenes/s1` when parent project does not exist.
 12. **Unbounded Array / Payload Exhaustion**: `CREATE /users/alice/projects/p1` with 25 `seoTags` or `svgMarkup > 36000` chars.
+13. **Allowlist Privilege Escalation**: `CREATE /allowedUsers/attacker@gmail.com` or `LIST /allowedUsers` by non-admin user `attacker@gmail.com`.
+

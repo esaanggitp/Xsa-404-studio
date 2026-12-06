@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import {
+  AccessStatusInfo,
   AspectRatio,
   AtmosphereEffect,
   CameraMotion,
@@ -39,6 +40,7 @@ import {
   fetchProjectScenes,
   fetchUserProjects,
   fetchWatermarkPresets,
+  fetchWithAuth,
   googleSignIn,
   GoogleSignInMode,
   googleSignOut,
@@ -183,6 +185,17 @@ function StudioApp() {
 
   const [banner, setBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
+  const [accessStatus, setAccessStatus] = useState<AccessStatusInfo | null>(null);
+
+  const refreshAccessStatus = async () => {
+    try {
+      const res = await fetchWithAuth('/api/access/status');
+      const data = (await res.json()) as AccessStatusInfo;
+      setAccessStatus(data);
+    } catch {
+      setAccessStatus(null);
+    }
+  };
 
   // Boot Firebase connection check + auth listener
   useEffect(() => {
@@ -194,7 +207,7 @@ function StudioApp() {
 
       if (nextUser) {
         try {
-          await ensureUserProfile(nextUser);
+          await Promise.all([ensureUserProfile(nextUser), refreshAccessStatus()]);
           setLoadingProjects(true);
           const [loadedPresets, loadedProjects] = await Promise.all([
             fetchWatermarkPresets(nextUser.uid),
@@ -213,6 +226,8 @@ function StudioApp() {
         } finally {
           setLoadingProjects(false);
         }
+      } else {
+        setAccessStatus(null);
       }
     });
     return unsub;
@@ -252,7 +267,28 @@ function StudioApp() {
     }
   };
 
+  const ensureAiAccessOrNotify = (): boolean => {
+    if (!user) {
+      setBanner({
+        type: 'err',
+        text: 'Silakan klik "Masuk Google" di pojok kanan atas terlebih dahulu untuk memakai fitur AI.',
+      });
+      return false;
+    }
+    if (accessStatus && !accessStatus.authorized) {
+      setBanner({
+        type: 'err',
+        text:
+          accessStatus.reason ||
+          'Akses AI dibatasi oleh pemilik aplikasi. Hubungi pemilik untuk mendaftarkan email Anda.',
+      });
+      return false;
+    }
+    return true;
+  };
+
   const handleGenerateStoryboard = async () => {
+    if (!ensureAiAccessOrNotify()) return;
     if (!project.topic.trim() || project.topic.trim().length < 3) {
       setBanner({ type: 'err', text: 'Masukkan topik atau tema storytelling terlebih dahulu.' });
       return;
@@ -260,7 +296,7 @@ function StudioApp() {
     setBusyStoryboard(true);
     setBanner(null);
     try {
-      const res = await fetch('/api/story/generate', {
+      const res = await fetchWithAuth('/api/story/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -347,12 +383,13 @@ function StudioApp() {
   };
 
   const handleGenerateSceneTts = async (idx: number) => {
+    if (!ensureAiAccessOrNotify()) return;
     const target = scenes[idx];
     if (!target) return;
     setBusySceneId(target.id);
     setBanner(null);
     try {
-      const res = await fetch('/api/scene/tts', {
+      const res = await fetchWithAuth('/api/scene/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -411,7 +448,7 @@ function StudioApp() {
           chunk.map(async (target, offset) => {
             const idx = start + offset;
             try {
-              const res = await fetch('/api/scene/svg', {
+              const res = await fetchWithAuth('/api/scene/svg', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -454,12 +491,13 @@ function StudioApp() {
   };
 
   const handleGenerateSceneSvg = async (idx: number) => {
+    if (!ensureAiAccessOrNotify()) return;
     const target = scenes[idx];
     if (!target) return;
     setBusySceneId(target.id);
     setBanner(null);
     try {
-      const res = await fetch('/api/scene/svg', {
+      const res = await fetchWithAuth('/api/scene/svg', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -494,12 +532,13 @@ function StudioApp() {
   };
 
   const handleRewriteSceneNarration = async (idx: number) => {
+    if (!ensureAiAccessOrNotify()) return;
     const target = scenes[idx];
     if (!target) return;
     setBusySceneId(target.id);
     setBanner(null);
     try {
-      const res = await fetch('/api/scene/rewrite', {
+      const res = await fetchWithAuth('/api/scene/rewrite', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -785,7 +824,51 @@ function StudioApp() {
         )}
 
         {activeTab === 'studio' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <>
+            {!user ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl border border-[#E5A93C]/25 bg-[#141821] text-xs">
+                <span className="text-neutral-300">
+                  Masuk dengan akun Google terdaftar untuk membuat cerita AI, ilustrasi adegan, dan sulih suara.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleGoogleLogin('basic')}
+                  disabled={!authReady}
+                  className="px-3.5 py-1.5 font-semibold bg-[#E5A93C] text-[#0B0E14] rounded-lg hover:bg-[#F0B84E] disabled:opacity-60 transition-colors cursor-pointer"
+                >
+                  Masuk Google
+                </button>
+              </div>
+            ) : accessStatus && !accessStatus.authorized ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl border border-amber-500/30 bg-amber-950/25 text-xs text-amber-200">
+                <span>
+                  Akses fitur AI dibatasi oleh pemilik aplikasi. Hubungi pemilik agar email{' '}
+                  <strong className="font-mono">{user.email}</strong> ditambahkan ke daftar izin.
+                </span>
+                <button
+                  type="button"
+                  onClick={refreshAccessStatus}
+                  className="px-3 py-1.5 border border-amber-400/35 rounded-lg hover:bg-amber-500/15 transition-colors cursor-pointer"
+                >
+                  Periksa Ulang Izin
+                </button>
+              </div>
+            ) : accessStatus?.isOwner ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-xl border border-white/8 bg-[#141821] text-xs">
+                <span className="text-neutral-300">
+                  Mode Pemilik Aktif (<span className="text-[#E5A93C] font-medium">{user.email}</span>) · Fitur AI terkunci hanya untuk email yang Anda izinkan.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('integrations')}
+                  className="px-3 py-1 border border-white/15 rounded-lg text-neutral-200 hover:bg-white/5 transition-colors cursor-pointer"
+                >
+                  Kelola Akses Pengguna
+                </button>
+              </div>
+            ) : null}
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Left Sidebar: Story Prompt & Scene Builder */}
             <aside className="lg:col-span-4 space-y-6">
               <section className="bg-[#141821] border border-white/8 rounded-xl p-5 space-y-4">
@@ -1445,6 +1528,7 @@ function StudioApp() {
               />
             </div>
           </div>
+          </>
         )}
 
         {activeTab === 'projects' && (
@@ -1487,6 +1571,8 @@ function StudioApp() {
           <IntegrationsHub
             user={user}
             accessToken={accessToken}
+            accessStatus={accessStatus}
+            onRefreshAccess={refreshAccessStatus}
             onGoogleSignIn={handleGoogleLogin}
             project={project}
             scenes={scenes}

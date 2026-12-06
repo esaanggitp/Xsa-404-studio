@@ -15,8 +15,22 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isStudioAdmin() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'djez302@gmail.com';
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailDocId(id) {
+      return id is string
+        && id.size() >= 3
+        && id.size() <= 120
+        && !id.matches('.*\\.\\..*')
+        && id.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
     }
 
     function incoming() {
@@ -143,6 +157,18 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidAllowedUser(data, emailId) {
+      return data.keys().hasAll(['email', 'active', 'note', 'addedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'active', 'note', 'addedBy', 'createdAt', 'updatedAt'])
+        && isValidEmailDocId(data.email)
+        && data.email == emailId
+        && data.active is bool
+        && data.note is string && data.note.size() <= 100
+        && isValidId(data.addedBy) && data.addedBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isProjectOwner(userId, projectId) {
       return exists(/databases/$(database)/documents/users/$(userId)/projects/$(projectId))
         && get(/databases/$(database)/documents/users/$(userId)/projects/$(projectId)).data.ownerId == request.auth.uid;
@@ -247,6 +273,27 @@ service cloud.firestore {
             && isOwner(userId) && isProjectOwner(userId, projectId);
         }
       }
+    }
+
+    match /allowedUsers/{emailId} {
+      allow get: if isValidEmailDocId(emailId)
+        && isSignedIn()
+        && (isStudioAdmin() || (request.auth.token.email is string && emailId == request.auth.token.email.lower()));
+      allow list: if isStudioAdmin();
+      allow create: if isValidEmailDocId(emailId)
+        && isStudioAdmin()
+        && isValidAllowedUser(incoming(), emailId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidEmailDocId(emailId)
+        && isStudioAdmin()
+        && isValidAllowedUser(incoming(), emailId)
+        && incoming().email == existing().email
+        && incoming().addedBy == existing().addedBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['active', 'note', 'updatedAt']);
+      allow delete: if isValidEmailDocId(emailId) && isStudioAdmin();
     }
   }
 }

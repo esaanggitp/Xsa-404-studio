@@ -1,15 +1,183 @@
 import 'dotenv/config';
-import express, { Request, Response } from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, Type, ThinkingLevel } from '@google/genai';
+import { initializeApp, getApps, getApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === 'production';
+
+// Load Firebase project metadata for token verification and caller-scoped Firestore REST checks
+const firebaseConfigRaw = JSON.parse(
+  fs.readFileSync(path.resolve(__dirname, 'firebase-applet-config.json'), 'utf8'),
+) as { projectId: string; firestoreDatabaseId?: string };
+
+const adminApp = getApps().length
+  ? getApp()
+  : initializeApp({ projectId: firebaseConfigRaw.projectId });
+const adminAuth = getAuth(adminApp);
+
+const STUDIO_OWNER_EMAIL = (process.env.STUDIO_OWNER_EMAIL || 'djez302@gmail.com')
+  .trim()
+  .toLowerCase();
+const STATIC_ALLOWED_EMAILS = new Set(
+  (process.env.ALLOWED_EMAILS || '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean),
+);
+const FIRESTORE_DATABASE_ID =
+  firebaseConfigRaw.firestoreDatabaseId || '(default)';
+
+// Per-user sliding-window rate limiter (1 hour window) to protect owner Gemini quota
+const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
+const USER_RATE_LIMIT_MAX = Math.max(Number(process.env.MAX_AI_REQUESTS_PER_HOUR) || 60, 5);
+const OWNER_RATE_LIMIT_MAX = 300;
+const rateBucketMap = new Map<string, number[]>();
+
+interface AuthorizedCaller {
+  uid: string;
+  email: string;
+  role: 'owner' | 'allowed';
+}
+
+function checkRateLimit(uid: string, isOwner: boolean): boolean {
+  const now = Date.now();
+  const limit = isOwner ? OWNER_RATE_LIMIT_MAX : USER_RATE_LIMIT_MAX;
+  const recent = (rateBucketMap.get(uid) || []).filter((ts) => now - ts < RATE_LIMIT_WINDOW_MS);
+  if (recent.length >= limit) {
+    rateBucketMap.set(uid, recent);
+    return false;
+  }
+  recent.push(now);
+  rateBucketMap.set(uid, recent);
+  return true;
+}
+
+async function checkFirestoreAllowlistForCaller(
+  emailLower: string,
+  idToken: string,
+): Promise<boolean> {
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    firebaseConfigRaw.projectId,
+  )}/databases/${encodeURIComponent(
+    FIRESTORE_DATABASE_ID,
+  )}/documents/allowedUsers/${encodeURIComponent(emailLower)}`;
+
+  const res = await fetch(url, {
+    headers: {
+      Authorization: `Bearer ${idToken}`,
+    },
+  });
+  if (!res.ok) return false;
+  const docData = (await res.json()) as {
+    fields?: { active?: { booleanValue?: boolean } };
+  };
+  return docData?.fields?.active?.booleanValue === true;
+}
+
+async function resolveCallerAccess(req: Request): Promise<{
+  ok: boolean;
+  status: number;
+  error?: string;
+  caller?: AuthorizedCaller;
+}> {
+  const authHeader = String(req.headers.authorization || '');
+  if (!authHeader.startsWith('Bearer ')) {
+    return {
+      ok: false,
+      status: 401,
+      error: 'Silakan masuk dengan akun Google terlebih dahulu untuk memakai fitur AI.',
+    };
+  }
+  const idToken = authHeader.slice(7).trim();
+  if (!idToken) {
+    return {
+      ok: false,
+      status: 401,
+      error: 'Token autentikasi Google tidak ditemukan.',
+    };
+  }
+
+  let decoded: { uid: string; email?: string; email_verified?: boolean };
+  try {
+    decoded = await adminAuth.verifyIdToken(idToken);
+  } catch {
+    return {
+      ok: false,
+      status: 401,
+      error: 'Sesi login Google tidak valid atau sudah berakhir. Silakan masuk ulang.',
+    };
+  }
+
+  const emailLower = (decoded.email || '').trim().toLowerCase();
+  if (!emailLower || decoded.email_verified !== true) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'Akun Google Anda harus memiliki email terverifikasi.',
+    };
+  }
+
+  if (emailLower === STUDIO_OWNER_EMAIL) {
+    return {
+      ok: true,
+      status: 200,
+      caller: { uid: decoded.uid, email: emailLower, role: 'owner' },
+    };
+  }
+
+  if (STATIC_ALLOWED_EMAILS.has(emailLower)) {
+    return {
+      ok: true,
+      status: 200,
+      caller: { uid: decoded.uid, email: emailLower, role: 'allowed' },
+    };
+  }
+
+  const allowedInFirestore = await checkFirestoreAllowlistForCaller(emailLower, idToken).catch(
+    () => false,
+  );
+  if (allowedInFirestore) {
+    return {
+      ok: true,
+      status: 200,
+      caller: { uid: decoded.uid, email: emailLower, role: 'allowed' },
+    };
+  }
+
+  return {
+    ok: false,
+    status: 403,
+    error: `Akses AI dibatasi oleh pemilik aplikasi. Email ${emailLower} belum masuk daftar izin.`,
+  };
+}
+
+async function requireAuthorizedUser(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  const access = await resolveCallerAccess(req);
+  if (!access.ok || !access.caller) {
+    res.status(access.status).json({ error: access.error || 'Akses ditolak.' });
+    return;
+  }
+  if (!checkRateLimit(access.caller.uid, access.caller.role === 'owner')) {
+    res.status(429).json({
+      error: 'Batas pemakaian AI per jam untuk akun Anda telah tercapai. Silakan coba lagi nanti.',
+    });
+    return;
+  }
+  (req as Request & { caller?: AuthorizedCaller }).caller = access.caller;
+  next();
+}
 
 // Standard server-side Gemini client
 const ai = new GoogleGenAI({
@@ -75,8 +243,29 @@ async function startServer() {
     res.json({ ok: true, hasKey: Boolean(process.env.GEMINI_API_KEY) });
   });
 
+  // Check whether current signed-in Google user is authorized to use owner's Gemini AI endpoints
+  app.get('/api/access/status', async (req: Request, res: Response) => {
+    const access = await resolveCallerAccess(req);
+    if (!access.ok || !access.caller) {
+      res.json({
+        authorized: false,
+        isOwner: false,
+        email: '',
+        role: 'denied',
+        reason: access.error || 'Akses dibatasi.',
+      });
+      return;
+    }
+    res.json({
+      authorized: true,
+      isOwner: access.caller.role === 'owner',
+      email: access.caller.email,
+      role: access.caller.role,
+    });
+  });
+
   // 1. Generate complete storytelling script, scenes, and YouTube SEO metadata
-  app.post('/api/story/generate', async (req: Request, res: Response) => {
+  app.post('/api/story/generate', requireAuthorizedUser, async (req: Request, res: Response) => {
     try {
       const {
         topic,
@@ -243,7 +432,7 @@ Return valid JSON matching the schema.`,
   });
 
   // 2. Generate bespoke layered cinematic SVG artwork per scene (standard-tier Gemini 4 Hydrogen)
-  app.post('/api/scene/svg', async (req: Request, res: Response) => {
+  app.post('/api/scene/svg', requireAuthorizedUser, async (req: Request, res: Response) => {
     try {
       const {
         visualPrompt,
@@ -321,7 +510,7 @@ Visual craft rules:
   });
 
   // 3. Rewrite or translate a single scene narration
-  app.post('/api/scene/rewrite', async (req: Request, res: Response) => {
+  app.post('/api/scene/rewrite', requireAuthorizedUser, async (req: Request, res: Response) => {
     try {
       const { narrationText, language = 'Indonesian', tone = 'Dokumenter Epik' } = req.body ?? {};
       if (!narrationText || typeof narrationText !== 'string') {
@@ -356,7 +545,7 @@ Visual craft rules:
   });
 
   // 4. Generate WAV narration audio via Gemini 3.8 TTS (v1beta)
-  app.post('/api/scene/tts', async (req: Request, res: Response) => {
+  app.post('/api/scene/tts', requireAuthorizedUser, async (req: Request, res: Response) => {
     try {
       const {
         text,
@@ -419,7 +608,7 @@ Visual craft rules:
   });
 
   // 5. Proxy YouTube channel avatar safely (strict YouTube CDN allowlist) for Canvas watermark sync
-  app.get('/api/youtube/avatar', async (req: Request, res: Response) => {
+  app.get('/api/youtube/avatar', requireAuthorizedUser, async (req: Request, res: Response) => {
     try {
       const rawUrl = String(req.query.url || '').trim();
       let parsedUrl: URL;
