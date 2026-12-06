@@ -1,0 +1,349 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Creator studio preferences and profile metadata.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "defaultLanguage": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32
+        },
+        "defaultAspectRatio": {
+          "type": "string",
+          "enum": ["16:9", "9:16"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "defaultLanguage", "defaultAspectRatio", "createdAt", "updatedAt"]
+    },
+    "WatermarkPreset": {
+      "title": "WatermarkPreset",
+      "description": "Saved custom YouTube channel watermark configuration (text or compressed logo image).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["text", "image"]
+        },
+        "channelText": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "imageDataUrl": {
+          "type": "string",
+          "maxLength": 160000
+        },
+        "position": {
+          "type": "string",
+          "enum": ["top-left", "top-right", "bottom-left", "bottom-right", "center"]
+        },
+        "opacity": {
+          "type": "number"
+        },
+        "scale": {
+          "type": "number"
+        },
+        "accentColor": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "fontStyle": {
+          "type": "string",
+          "enum": ["editorial", "cinema", "mono"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "name", "mode", "channelText", "imageDataUrl", "position", "opacity", "scale", "accentColor", "fontStyle", "createdAt", "updatedAt"]
+    },
+    "StoryProject": {
+      "title": "StoryProject",
+      "description": "YouTube storytelling episode project with SEO, monetization readiness, and Google Workspace links.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "topic": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "language": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32
+        },
+        "visualStyle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "aspectRatio": {
+          "type": "string",
+          "enum": ["16:9", "9:16"]
+        },
+        "voiceName": {
+          "type": "string",
+          "enum": ["Charon", "Kore", "Fenrir", "Puck", "Zephyr"]
+        },
+        "voiceStyle": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "musicMood": {
+          "type": "string",
+          "enum": ["none", "epic-orchestral", "ancient-mystic", "deep-cosmos", "gentle-history"]
+        },
+        "watermarkPresetId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "ready", "exported"]
+        },
+        "seoTitle": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "seoDescription": {
+          "type": "string",
+          "maxLength": 3000
+        },
+        "seoTags": {
+          "type": "array"
+        },
+        "monetizationSyntheticDisclosure": {
+          "type": "boolean"
+        },
+        "monetizationOriginalityChecked": {
+          "type": "boolean"
+        },
+        "driveVideoFileId": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "youtubeVideoId": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "calendarEventId": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "sceneCount": {
+          "type": "integer"
+        },
+        "totalDurationSec": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "title",
+        "topic",
+        "language",
+        "visualStyle",
+        "aspectRatio",
+        "voiceName",
+        "voiceStyle",
+        "musicMood",
+        "watermarkPresetId",
+        "status",
+        "seoTitle",
+        "seoDescription",
+        "seoTags",
+        "monetizationSyntheticDisclosure",
+        "monetizationOriginalityChecked",
+        "driveVideoFileId",
+        "youtubeVideoId",
+        "calendarEventId",
+        "sceneCount",
+        "totalDurationSec",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StoryScene": {
+      "title": "StoryScene",
+      "description": "Individual storyboard scene with narration, visual prompt, motion preset, and SVG/preset reference.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderIndex": {
+          "type": "integer"
+        },
+        "chapterTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "narrationText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "visualPrompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 800
+        },
+        "cameraMotion": {
+          "type": "string",
+          "enum": ["zoom-in", "zoom-out", "pan-left", "pan-right", "drift-diagonal", "tilt-up", "pulse-beat", "static"]
+        },
+        "atmosphereEffect": {
+          "type": "string",
+          "enum": ["sunbeams", "embers", "mist", "stars", "rain", "snow", "light-leak", "none"]
+        },
+        "durationSec": {
+          "type": "number"
+        },
+        "visualSourceType": {
+          "type": "string",
+          "enum": ["preset", "svg", "upload", "drive"]
+        },
+        "presetAssetKey": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "svgMarkup": {
+          "type": "string",
+          "maxLength": 36000
+        },
+        "audioStatus": {
+          "type": "string",
+          "enum": ["pending", "ready", "error"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "projectId",
+        "orderIndex",
+        "chapterTitle",
+        "narrationText",
+        "visualPrompt",
+        "cameraMotion",
+        "atmosphereEffect",
+        "durationSec",
+        "visualSourceType",
+        "presetAssetKey",
+        "svgMarkup",
+        "audioStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User studio profile and preferences."
+    },
+    "/users/{userId}/watermarkPresets/{presetId}": {
+      "schema": { "$ref": "#/entities/WatermarkPreset" },
+      "description": "Saved custom YouTube channel watermark presets."
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/StoryProject" },
+      "description": "User storytelling video projects and YouTube SEO metadata."
+    },
+    "/users/{userId}/projects/{projectId}/scenes/{sceneId}": {
+      "schema": { "$ref": "#/entities/StoryScene" },
+      "description": "Ordered storyboard scenes belonging to a storytelling project."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "KisahStudio",
+  "description": "Studio produksi video storytelling YouTube berbasis Gemini dengan narasi otomatis multi-bahasa, visual sinematik, watermark channel kustom, kesiapan monetisasi, dan integrasi Google Workspace.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
