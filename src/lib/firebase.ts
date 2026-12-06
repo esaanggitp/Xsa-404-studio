@@ -1,8 +1,10 @@
 import { initializeApp } from 'firebase/app';
 import {
+  browserLocalPersistence,
   getAuth,
   GoogleAuthProvider,
   onAuthStateChanged,
+  setPersistence,
   signInWithPopup,
   signOut,
   User,
@@ -144,6 +146,9 @@ export async function testFirestoreConnection(): Promise<void> {
 export function initFirebaseAuth(
   onUserChange: (user: User | null, accessToken: string | null) => void,
 ): () => void {
+  setPersistence(auth, browserLocalPersistence).catch(() => {
+    // Fallback gracefully if browser storage restricts persistence
+  });
   return onAuthStateChanged(auth, (user) => {
     if (!user && !isSigningIn) {
       cachedAccessToken = null;

@@ -36,9 +36,10 @@ Studio produksi video storytelling YouTube berbasis AI untuk membuat naskah mult
   - **Google Calendar:** Jadwalkan tanggal rilis episode.
   - **YouTube:** Unggah video beserta judul, deskripsi, dan tag SEO langsung ke channel Anda.
 
-### 6. Kontrol Akses AI & Perlindungan Kuota (Allowlist)
+### 6. Halaman Login Awal (Login Sekali Saja) & Kontrol Akses AI
+- **Halaman Pembuka Login Google:** Saat pertama kali dibuka, aplikasi menampilkan halaman login terlebih dahulu. Sesi login tersimpan persisten di browser (`browserLocalPersistence`) sehingga pengguna cukup masuk satu kali dan langsung diarahkan ke studio pada kunjungan berikutnya.
 - **Wajib Login Google Terverifikasi:** Seluruh endpoint Gemini AI di server memverifikasi Firebase ID Token pengguna sebelum memproses permintaan.
-- **Daftar Izin Email (Allowlist) Pemilik:** Hanya email pemilik studio atau email Google yang didaftarkan melalui panel **Kontrol Akses AI** di tab **Integrasi** (maupun variabel `ALLOWED_EMAILS`) yang dapat menggunakan kuota AI.
+- **Daftar Izin Email (Allowlist) Pemilik:** Hanya email pemilik studio atau email Google yang didaftarkan melalui panel **Kontrol Akses AI** di tab **Integrasi** (maupun variabel `ALLOWED_EMAILS`) yang dapat masuk ke studio dan menggunakan kuota AI.
 - **Rate Limiter Per Pengguna:** Pembatasan jumlah permintaan AI per jam untuk mencegah pemborosan kuota otomatis maupun penyalahgunaan.
 
 ---
@@ -72,6 +73,7 @@ Studio produksi video storytelling YouTube berbasis AI untuk membuat naskah mult
     │   ├── MonetizationPanel.tsx# Checklist monetisasi, ekspor .srt, thumbnail, & SEO
     │   ├── IntegrationsHub.tsx  # Koneksi Google Workspace & YouTube
     │   ├── AccessControlPanel.tsx# Manajemen daftar izin email pengguna (Allowlist AI)
+    │   ├── LoginGate.tsx        # Halaman login awal persisten & gerbang izin akses
     │   ├── ProjectsView.tsx     # Manajemen daftar proyek tersimpan
     │   ├── ConfirmActionModal.tsx
     │   └── ErrorBoundary.tsx

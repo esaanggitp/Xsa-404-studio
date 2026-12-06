@@ -53,6 +53,7 @@ import { getCachedAsset, putCachedAsset } from './lib/mediaCache';
 import { exportStoryVideo, getSceneThumbnailSrc } from './lib/videoRenderer';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ConfirmActionModal } from './components/ConfirmActionModal';
+import { LoginGate } from './components/LoginGate';
 import { StudioCanvas } from './components/StudioCanvas';
 import { WatermarkStudio } from './components/WatermarkStudio';
 import { MonetizationPanel } from './components/MonetizationPanel';
@@ -186,14 +187,18 @@ function StudioApp() {
   const [banner, setBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
   const [accessStatus, setAccessStatus] = useState<AccessStatusInfo | null>(null);
+  const [checkingAccess, setCheckingAccess] = useState(false);
 
   const refreshAccessStatus = async () => {
+    setCheckingAccess(true);
     try {
       const res = await fetchWithAuth('/api/access/status');
       const data = (await res.json()) as AccessStatusInfo;
       setAccessStatus(data);
     } catch {
       setAccessStatus(null);
+    } finally {
+      setCheckingAccess(false);
     }
   };
 
@@ -228,6 +233,7 @@ function StudioApp() {
         }
       } else {
         setAccessStatus(null);
+        setCheckingAccess(false);
       }
     });
     return unsub;
@@ -734,6 +740,25 @@ function StudioApp() {
 
   const activeScene = scenes[activeSceneIndex] || scenes[0];
 
+  if (!authReady || !user || checkingAccess || !accessStatus?.authorized) {
+    return (
+      <LoginGate
+        authReady={authReady}
+        user={user}
+        checkingAccess={checkingAccess}
+        accessStatus={accessStatus}
+        errorBanner={banner?.type === 'err' ? banner.text : null}
+        onGoogleLogin={handleGoogleLogin}
+        onRefreshAccess={refreshAccessStatus}
+        onSignOut={async () => {
+          await googleSignOut();
+          setAccessStatus(null);
+          setBanner(null);
+        }}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#0B0E14] text-[#F3F4F6] flex flex-col">
       {/* Strict 3-Zone Single-Row Top Bar Contract */}
@@ -825,35 +850,7 @@ function StudioApp() {
 
         {activeTab === 'studio' && (
           <>
-            {!user ? (
-              <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl border border-[#E5A93C]/25 bg-[#141821] text-xs">
-                <span className="text-neutral-300">
-                  Masuk dengan akun Google terdaftar untuk membuat cerita AI, ilustrasi adegan, dan sulih suara.
-                </span>
-                <button
-                  type="button"
-                  onClick={() => handleGoogleLogin('basic')}
-                  disabled={!authReady}
-                  className="px-3.5 py-1.5 font-semibold bg-[#E5A93C] text-[#0B0E14] rounded-lg hover:bg-[#F0B84E] disabled:opacity-60 transition-colors cursor-pointer"
-                >
-                  Masuk Google
-                </button>
-              </div>
-            ) : accessStatus && !accessStatus.authorized ? (
-              <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl border border-amber-500/30 bg-amber-950/25 text-xs text-amber-200">
-                <span>
-                  Akses fitur AI dibatasi oleh pemilik aplikasi. Hubungi pemilik agar email{' '}
-                  <strong className="font-mono">{user.email}</strong> ditambahkan ke daftar izin.
-                </span>
-                <button
-                  type="button"
-                  onClick={refreshAccessStatus}
-                  className="px-3 py-1.5 border border-amber-400/35 rounded-lg hover:bg-amber-500/15 transition-colors cursor-pointer"
-                >
-                  Periksa Ulang Izin
-                </button>
-              </div>
-            ) : accessStatus?.isOwner ? (
+            {accessStatus?.isOwner && (
               <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-xl border border-white/8 bg-[#141821] text-xs">
                 <span className="text-neutral-300">
                   Mode Pemilik Aktif (<span className="text-[#E5A93C] font-medium">{user.email}</span>) · Fitur AI terkunci hanya untuk email yang Anda izinkan.
@@ -866,7 +863,7 @@ function StudioApp() {
                   Kelola Akses Pengguna
                 </button>
               </div>
-            ) : null}
+            )}
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Left Sidebar: Story Prompt & Scene Builder */}
