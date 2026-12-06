@@ -43,6 +43,10 @@ export const WORKSPACE_SCOPES = [
   'https://www.googleapis.com/auth/calendar.events',
 ];
 
+export const YOUTUBE_READ_SCOPES = [
+  'https://www.googleapis.com/auth/youtube.readonly',
+];
+
 export const YOUTUBE_SCOPES = [
   'https://www.googleapis.com/auth/youtube.upload',
   'https://www.googleapis.com/auth/youtube.readonly',
@@ -50,7 +54,13 @@ export const YOUTUBE_SCOPES = [
 
 export const GOOGLE_SCOPES = [...WORKSPACE_SCOPES, ...YOUTUBE_SCOPES];
 
-export type GoogleSignInMode = 'basic' | 'workspace' | 'all';
+export type GoogleSignInMode = 'basic' | 'workspace' | 'youtube-read' | 'youtube' | 'all';
+
+// Strictly in-memory OAuth token & scope state (never stored in localStorage/sessionStorage)
+let cachedAccessToken: string | null = null;
+let grantedWorkspaceScope = false;
+let grantedYouTubeScope = false;
+let isSigningIn = false;
 
 function createGoogleProvider(mode: GoogleSignInMode): GoogleAuthProvider {
   const nextProvider = new GoogleAuthProvider();
@@ -58,28 +68,42 @@ function createGoogleProvider(mode: GoogleSignInMode): GoogleAuthProvider {
     for (const scope of WORKSPACE_SCOPES) {
       nextProvider.addScope(scope);
     }
-    nextProvider.setCustomParameters({ prompt: 'consent' });
+  } else if (mode === 'youtube-read') {
+    if (grantedWorkspaceScope) {
+      for (const scope of WORKSPACE_SCOPES) {
+        nextProvider.addScope(scope);
+      }
+    }
+    for (const scope of YOUTUBE_READ_SCOPES) {
+      nextProvider.addScope(scope);
+    }
+  } else if (mode === 'youtube') {
+    if (grantedWorkspaceScope) {
+      for (const scope of WORKSPACE_SCOPES) {
+        nextProvider.addScope(scope);
+      }
+    }
+    for (const scope of YOUTUBE_SCOPES) {
+      nextProvider.addScope(scope);
+    }
   } else if (mode === 'all') {
     for (const scope of GOOGLE_SCOPES) {
       nextProvider.addScope(scope);
     }
-    nextProvider.setCustomParameters({ prompt: 'consent' });
-  } else {
-    nextProvider.setCustomParameters({ prompt: 'select_account' });
   }
 
-  if (auth.currentUser?.email) {
-    nextProvider.setCustomParameters({
-      prompt: mode === 'basic' ? 'select_account' : 'consent',
-      login_hint: auth.currentUser.email,
-    });
+  const params: Record<string, string> = {
+    prompt: mode === 'basic' ? 'select_account' : 'consent',
+  };
+  if (mode !== 'basic') {
+    params.include_granted_scopes = 'true';
   }
+  if (auth.currentUser?.email) {
+    params.login_hint = auth.currentUser.email;
+  }
+  nextProvider.setCustomParameters(params);
   return nextProvider;
 }
-
-// Strictly in-memory OAuth token cache (never stored in localStorage/sessionStorage)
-let cachedAccessToken: string | null = null;
-let isSigningIn = false;
 
 export enum OperationType {
   CREATE = 'create',
@@ -152,6 +176,8 @@ export function initFirebaseAuth(
   return onAuthStateChanged(auth, (user) => {
     if (!user && !isSigningIn) {
       cachedAccessToken = null;
+      grantedWorkspaceScope = false;
+      grantedYouTubeScope = false;
     }
     onUserChange(user, user ? cachedAccessToken : null);
   });
@@ -159,14 +185,47 @@ export function initFirebaseAuth(
 
 export async function googleSignIn(
   mode: GoogleSignInMode = 'basic',
-): Promise<{ user: User; accessToken: string }> {
+): Promise<{
+  user: User;
+  accessToken: string;
+  hasWorkspaceScope: boolean;
+  hasYouTubeScope: boolean;
+}> {
   try {
     isSigningIn = true;
     const result = await signInWithPopup(auth, createGoogleProvider(mode));
     const credential = GoogleAuthProvider.credentialFromResult(result);
-    const accessToken = credential?.accessToken ?? '';
-    cachedAccessToken = accessToken || cachedAccessToken || null;
-    return { user: result.user, accessToken };
+    const rawAccessToken = credential?.accessToken ?? '';
+
+    if (mode === 'basic') {
+      // Do NOT treat basic sign-in credential as a Workspace/YouTube OAuth token
+      cachedAccessToken = null;
+      grantedWorkspaceScope = false;
+      grantedYouTubeScope = false;
+      return {
+        user: result.user,
+        accessToken: '',
+        hasWorkspaceScope: false,
+        hasYouTubeScope: false,
+      };
+    }
+
+    if (rawAccessToken) {
+      cachedAccessToken = rawAccessToken;
+      if (mode === 'workspace' || mode === 'all') {
+        grantedWorkspaceScope = true;
+      }
+      if (mode === 'youtube-read' || mode === 'youtube' || mode === 'all') {
+        grantedYouTubeScope = true;
+      }
+    }
+
+    return {
+      user: result.user,
+      accessToken: cachedAccessToken ?? '',
+      hasWorkspaceScope: grantedWorkspaceScope,
+      hasYouTubeScope: grantedYouTubeScope,
+    };
   } finally {
     isSigningIn = false;
   }
@@ -176,8 +235,20 @@ export function getCachedGoogleAccessToken(): string | null {
   return cachedAccessToken;
 }
 
+export function getGrantedGoogleScopes(): {
+  hasWorkspaceScope: boolean;
+  hasYouTubeScope: boolean;
+} {
+  return {
+    hasWorkspaceScope: grantedWorkspaceScope,
+    hasYouTubeScope: grantedYouTubeScope,
+  };
+}
+
 export async function googleSignOut(): Promise<void> {
   cachedAccessToken = null;
+  grantedWorkspaceScope = false;
+  grantedYouTubeScope = false;
   await signOut(auth);
 }
 

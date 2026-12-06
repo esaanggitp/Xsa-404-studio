@@ -24,7 +24,7 @@ Studio produksi video storytelling YouTube berbasis AI untuk membuat naskah mult
 
 ### 4. Studio Watermark & Sinkronisasi YouTube
 - **Mode Teks & Logo Gambar:** Tampilkan nama/handle channel atau unggah logo kustom dengan pengaturan posisi, ukuran, dan transparansi di seluruh frame video.
-- **Sinkron dari YouTube:** Ambil foto profil (avatar) dan handle/nama channel YouTube Anda secara otomatis dalam satu klik melalui proxy gambar aman agar langsung siap dirender ke video dan thumbnail.
+- **Sinkron dari YouTube:** Kolom **Ambil Logo & Handle Channel YouTube (Tanpa OAuth)** selalu tersedia di bagian atas Studio Watermark—cukup masukkan `@handle` atau URL channel YouTube Anda tanpa perlu popup OAuth tambahan (opsi sinkron via OAuth `youtube.readonly` tetap tersedia sebagai alternatif sekunder).
 - **Preset Tersimpan:** Simpan konfigurasi watermark favorit ke akun cloud Anda.
 
 ### 5. Kesiapan Monetisasi, Ekspor & Integrasi Google
@@ -144,6 +144,7 @@ Studio produksi video storytelling YouTube berbasis AI untuk membuat naskah mult
 | `POST` | `/api/scene/rewrite` | Menyusun ulang atau menerjemahkan narasi satu adegan dengan gaya bahasa dokumenter *(dilindungi allowlist & rate limit)*. |
 | `POST` | `/api/scene/tts` | Menghasilkan audio sulih suara (WAV/base64) menggunakan model Gemini TTS *(dilindungi allowlist & rate limit)*. |
 | `GET` | `/api/youtube/avatar` | Mengambil gambar profil channel YouTube dari host resmi CDN YouTube agar aman dirender pada `<canvas>` tanpa kendala CORS *(dilindungi allowlist)*. |
+| `POST` | `/api/youtube/lookup` | Mengambil nama, handle, dan avatar logo channel YouTube publik berdasarkan `@handle` atau tautan channel tanpa memerlukan izin OAuth tambahan *(dilindungi allowlist & validasi host resmi YouTube)*. |
 
 ---
 

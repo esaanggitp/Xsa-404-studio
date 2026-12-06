@@ -4,7 +4,6 @@ import {
   Image as ImageIcon,
   Loader2,
   Plus,
-  RefreshCw,
   Save,
   Trash2,
   Type as TypeIcon,
@@ -20,7 +19,8 @@ interface WatermarkStudioProps {
   savedPresets: WatermarkPreset[];
   isAuthenticated: boolean;
   accessToken: string | null;
-  onConnectYouTube: () => Promise<void>;
+  hasYouTubeScope: boolean;
+  onConnectYouTube: () => Promise<string | null>;
   onChangeActiveWatermark: (preset: WatermarkPreset) => void;
   onSavePreset: (preset: WatermarkPreset) => Promise<void>;
   onDeletePreset: (presetId: string) => Promise<void>;
@@ -45,6 +45,7 @@ export const WatermarkStudio: React.FC<WatermarkStudioProps> = ({
   savedPresets,
   isAuthenticated,
   accessToken,
+  hasYouTubeScope,
   onConnectYouTube,
   onChangeActiveWatermark,
   onSavePreset,
@@ -52,7 +53,33 @@ export const WatermarkStudio: React.FC<WatermarkStudioProps> = ({
 }) => {
   const [saving, setSaving] = useState(false);
   const [syncingYoutube, setSyncingYoutube] = useState(false);
+  const [lookingUpChannel, setLookingUpChannel] = useState(false);
+  const [channelLookupInput, setChannelLookupInput] = useState('');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  const cropAvatarToCircleDataUrl = (rawDataUrl: string): Promise<string> =>
+    new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const size = 240;
+        const c = document.createElement('canvas');
+        c.width = size;
+        c.height = size;
+        const ctx = c.getContext('2d');
+        if (ctx) {
+          ctx.beginPath();
+          ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
+          ctx.closePath();
+          ctx.clip();
+          ctx.drawImage(img, 0, 0, size, size);
+          resolve(c.toDataURL('image/png'));
+        } else {
+          resolve(rawDataUrl);
+        }
+      };
+      img.onerror = () => resolve(rawDataUrl);
+      img.src = rawDataUrl;
+    });
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -115,13 +142,31 @@ export const WatermarkStudio: React.FC<WatermarkStudioProps> = ({
 
   const handleSyncFromYouTube = async () => {
     setStatusMsg(null);
-    if (!accessToken) {
-      await onConnectYouTube();
-      return;
-    }
     setSyncingYoutube(true);
     try {
-      const channel = await fetchMyYouTubeChannel(accessToken);
+      let tokenToUse = hasYouTubeScope ? accessToken : null;
+      if (!tokenToUse) {
+        tokenToUse = await onConnectYouTube();
+      }
+      if (!tokenToUse) {
+        setSyncingYoutube(false);
+        return;
+      }
+
+      let channel = null;
+      try {
+        channel = await fetchMyYouTubeChannel(tokenToUse);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '';
+        if (msg.toLowerCase().includes('insufficient authentication scopes')) {
+          const freshToken = await onConnectYouTube();
+          if (!freshToken) return;
+          channel = await fetchMyYouTubeChannel(freshToken);
+        } else {
+          throw err;
+        }
+      }
+
       if (!channel) {
         setStatusMsg('Akun Google ini belum memiliki channel YouTube aktif.');
         return;
@@ -134,28 +179,7 @@ export const WatermarkStudio: React.FC<WatermarkStudioProps> = ({
         );
         const proxyData = await proxyRes.json();
         if (proxyRes.ok && proxyData?.dataUrl) {
-          syncedLogoUrl = await new Promise<string>((resolve) => {
-            const img = new Image();
-            img.onload = () => {
-              const size = 240;
-              const c = document.createElement('canvas');
-              c.width = size;
-              c.height = size;
-              const ctx = c.getContext('2d');
-              if (ctx) {
-                ctx.beginPath();
-                ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
-                ctx.closePath();
-                ctx.clip();
-                ctx.drawImage(img, 0, 0, size, size);
-                resolve(c.toDataURL('image/png'));
-              } else {
-                resolve(proxyData.dataUrl);
-              }
-            };
-            img.onerror = () => resolve(proxyData.dataUrl);
-            img.src = proxyData.dataUrl;
-          });
+          syncedLogoUrl = await cropAvatarToCircleDataUrl(proxyData.dataUrl);
         }
       }
 
@@ -174,10 +198,46 @@ export const WatermarkStudio: React.FC<WatermarkStudioProps> = ({
       setStatusMsg(
         err instanceof Error
           ? err.message
-          : 'Gagal mengambil logo channel YouTube. Pastikan izin YouTube aktif.',
+          : 'Gagal mengambil logo via OAuth. Gunakan kolom @handle/link YouTube di bawah tanpa perlu izin OAuth.',
       );
     } finally {
       setSyncingYoutube(false);
+    }
+  };
+
+  const handleLookupPublicYouTube = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!channelLookupInput.trim()) return;
+    setStatusMsg(null);
+    setLookingUpChannel(true);
+    try {
+      const res = await fetchWithAuth('/api/youtube/lookup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ channelInput: channelLookupInput.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error || 'Gagal mengambil logo channel YouTube.');
+      }
+      const circularLogo = await cropAvatarToCircleDataUrl(data.dataUrl);
+      const handleLabel = data.handle || data.title;
+      onChangeActiveWatermark({
+        ...activeWatermark,
+        mode: 'image',
+        channelText: String(handleLabel).slice(0, 60),
+        imageDataUrl: circularLogo,
+        name: `Logo ${data.title}`.slice(0, 80),
+      });
+      setStatusMsg(
+        `Logo & nama channel "${data.title}" (${handleLabel}) berhasil diambil langsung dari YouTube.`,
+      );
+    } catch (err) {
+      setStatusMsg(
+        err instanceof Error ? err.message : 'Gagal mengambil logo channel YouTube.',
+      );
+    } finally {
+      setLookingUpChannel(false);
     }
   };
 
@@ -195,29 +255,56 @@ export const WatermarkStudio: React.FC<WatermarkStudioProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={handleSyncFromYouTube}
-              disabled={syncingYoutube}
-              className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-red-600/20 border border-red-500/40 text-red-200 hover:bg-red-600/30 rounded-lg transition-colors whitespace-nowrap shrink-0"
-            >
-              {syncingYoutube ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Youtube className="w-3.5 h-3.5 text-red-400" />
-              )}
-              <span>
-                {accessToken ? 'Sinkronkan dari YouTube' : 'Hubungkan & Ambil Logo YouTube'}
-              </span>
-            </button>
-            <button
-              type="button"
               onClick={handleCreateNewPreset}
-              className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-white/10 text-neutral-200 hover:text-white rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-white/10 text-neutral-200 hover:text-white rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Buat Preset Baru</span>
             </button>
           </div>
         </div>
+
+        {/* Always-visible Instant YouTube Channel Logo & Handle Sync (No OAuth required) */}
+        <form
+          onSubmit={handleLookupPublicYouTube}
+          className="bg-[#0B0E14] border border-white/10 rounded-lg p-3.5 space-y-2.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-medium text-white">
+              <Youtube className="w-4 h-4 text-red-400" />
+              <span>Ambil Logo &amp; Handle Channel YouTube (Tanpa OAuth)</span>
+            </div>
+            <button
+              type="button"
+              onClick={handleSyncFromYouTube}
+              disabled={syncingYoutube}
+              className="text-[11px] text-neutral-400 hover:text-white underline transition-colors cursor-pointer"
+            >
+              {syncingYoutube ? 'Menghubungkan OAuth...' : 'Atau sinkron via OAuth'}
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={channelLookupInput}
+              onChange={(e) => setChannelLookupInput(e.target.value)}
+              placeholder="Masukkan @handle atau tautan channel (misal: @namachannel)"
+              className="flex-1 min-w-[220px] px-3 py-2 text-xs bg-[#141821] border border-white/10 rounded-lg text-white focus:outline-none focus:border-[#E5A93C]"
+            />
+            <button
+              type="submit"
+              disabled={lookingUpChannel || !channelLookupInput.trim()}
+              className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#E5A93C] text-[#0B0E14] hover:bg-[#F0B84E] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {lookingUpChannel ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Youtube className="w-3.5 h-3.5" />
+              )}
+              <span>{lookingUpChannel ? 'Mengambil...' : 'Ambil Logo Channel'}</span>
+            </button>
+          </div>
+        </form>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
@@ -325,37 +412,21 @@ export const WatermarkStudio: React.FC<WatermarkStudioProps> = ({
               <div>
                 <p className="text-xs font-medium text-white">Unggah Logo Channel (PNG/SVG/JPG)</p>
                 <p className="text-xs text-neutral-400">
-                  Disarankan PNG transparan agar menyatu rapi di atas adegan video.
+                  Disarankan PNG transparan atau ambil langsung lewat @handle YouTube di atas.
                 </p>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={handleSyncFromYouTube}
-                disabled={syncingYoutube}
-                className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-red-500/35 text-red-200 hover:bg-red-600/20 rounded-lg transition-colors whitespace-nowrap shrink-0"
-              >
-                {syncingYoutube ? (
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Youtube className="w-3.5 h-3.5 text-red-400" />
-                )}
-                <span>Ambil dari YouTube</span>
-              </button>
-
-              <label className="flex items-center gap-2 px-3 py-2 text-xs font-medium bg-white/10 hover:bg-white/15 text-white rounded-lg cursor-pointer transition-colors whitespace-nowrap shrink-0">
-                <Upload className="w-3.5 h-3.5" />
-                <span>Pilih Gambar</span>
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/svg+xml,image/webp"
-                  onChange={handleImageUpload}
-                  className="hidden"
-                />
-              </label>
-            </div>
+            <label className="flex items-center gap-2 px-3 py-2 text-xs font-medium bg-white/10 hover:bg-white/15 text-white rounded-lg cursor-pointer transition-colors whitespace-nowrap shrink-0">
+              <Upload className="w-3.5 h-3.5" />
+              <span>Pilih Gambar</span>
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/svg+xml,image/webp"
+                onChange={handleImageUpload}
+                className="hidden"
+              />
+            </label>
           </div>
         )}
 

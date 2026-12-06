@@ -155,6 +155,7 @@ function StudioApp() {
   const [activeTab, setActiveTab] = useState<StudioTab>('studio');
   const [user, setUser] = useState<User | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
+  const [hasYouTubeScope, setHasYouTubeScope] = useState(false);
   const [authReady, setAuthReady] = useState(false);
 
   const [projects, setProjects] = useState<StoryProject[]>([]);
@@ -247,16 +248,24 @@ function StudioApp() {
     setScenes((prev) => prev.map((s, i) => (i === idx ? { ...s, ...patch } : s)));
   };
 
-  const handleGoogleLogin = async (mode: GoogleSignInMode = 'basic') => {
+  const handleGoogleLogin = async (
+    mode: GoogleSignInMode = 'basic',
+  ): Promise<string | null> => {
     setBanner(null);
     try {
-      const { user: signedInUser, accessToken: token } = await googleSignIn(mode);
+      const {
+        user: signedInUser,
+        accessToken: token,
+        hasYouTubeScope: ytGranted,
+      } = await googleSignIn(mode);
       setUser(signedInUser);
-      if (token) setAccessToken(token);
+      setAccessToken(token || null);
+      setHasYouTubeScope(ytGranted);
       setBanner({
         type: 'ok',
         text: `Terhubung sebagai ${signedInUser.displayName || signedInUser.email}.`,
       });
+      return token || null;
     } catch (err: any) {
       const code = String(err?.code || '');
       let msg = err instanceof Error ? err.message : 'Autentikasi Google dibatalkan atau gagal.';
@@ -264,12 +273,13 @@ function StudioApp() {
         msg = 'Domain preview belum terdaftar di Authorized Domains Firebase Authentication.';
       } else if (code.includes('popup-closed-by-user')) {
         msg =
-          'Jendela login Google ditutup sebelum selesai (atau diblokir Error Otorisasi — pastikan email Anda terdaftar di Test users pada OAuth consent screen GCP).';
+          'Jendela izin Google ditutup atau diblokir Error Otorisasi. Untuk mengambil logo YouTube tanpa OAuth, masukkan @handle channel Anda di tab Watermark. Untuk izin Workspace/Upload YouTube, pastikan email Anda terdaftar di Test users pada OAuth consent screen GCP.';
       }
       setBanner({
         type: 'err',
         text: msg,
       });
+      return null;
     }
   };
 
@@ -748,10 +758,14 @@ function StudioApp() {
         checkingAccess={checkingAccess}
         accessStatus={accessStatus}
         errorBanner={banner?.type === 'err' ? banner.text : null}
-        onGoogleLogin={handleGoogleLogin}
+        onGoogleLogin={async (mode) => {
+          await handleGoogleLogin(mode);
+        }}
         onRefreshAccess={refreshAccessStatus}
         onSignOut={async () => {
           await googleSignOut();
+          setAccessToken(null);
+          setHasYouTubeScope(false);
           setAccessStatus(null);
           setBanner(null);
         }}
@@ -1557,7 +1571,8 @@ function StudioApp() {
             savedPresets={watermarkPresets}
             isAuthenticated={Boolean(user)}
             accessToken={accessToken}
-            onConnectYouTube={() => handleGoogleLogin('all')}
+            hasYouTubeScope={hasYouTubeScope}
+            onConnectYouTube={() => handleGoogleLogin('youtube-read')}
             onChangeActiveWatermark={setActiveWatermark}
             onSavePreset={handleSaveWatermarkPreset}
             onDeletePreset={handleDeleteWatermarkPreset}
@@ -1568,9 +1583,12 @@ function StudioApp() {
           <IntegrationsHub
             user={user}
             accessToken={accessToken}
+            hasYouTubeScope={hasYouTubeScope}
             accessStatus={accessStatus}
             onRefreshAccess={refreshAccessStatus}
-            onGoogleSignIn={handleGoogleLogin}
+            onGoogleSignIn={async (mode) => {
+              await handleGoogleLogin(mode);
+            }}
             project={project}
             scenes={scenes}
             activeSceneIndex={activeSceneIndex}

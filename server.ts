@@ -647,6 +647,130 @@ Visual craft rules:
     }
   });
 
+  // 6. Lookup public YouTube channel logo & title by @handle or URL (SSRF-allowlisted, no OAuth required)
+  app.post('/api/youtube/lookup', requireAuthorizedUser, async (req: Request, res: Response) => {
+    try {
+      const rawInput = String(req.body?.channelInput || '').trim();
+      if (!rawInput) {
+        res.status(400).json({ error: 'Masukkan @handle atau tautan channel YouTube Anda.' });
+        return;
+      }
+
+      let targetUrl: URL;
+      if (rawInput.startsWith('@')) {
+        if (!/^@[a-zA-Z0-9._-]{2,60}$/.test(rawInput)) {
+          res.status(400).json({ error: 'Format @handle YouTube tidak valid.' });
+          return;
+        }
+        targetUrl = new URL(`https://www.youtube.com/${rawInput}`);
+      } else {
+        let parsed: URL;
+        try {
+          parsed = new URL(rawInput.startsWith('http') ? rawInput : `https://${rawInput}`);
+        } catch {
+          res.status(400).json({ error: 'Format tautan channel YouTube tidak valid.' });
+          return;
+        }
+        const allowedPageHosts = ['www.youtube.com', 'youtube.com', 'm.youtube.com'];
+        if (parsed.protocol !== 'https:' || !allowedPageHosts.includes(parsed.hostname)) {
+          res.status(403).json({ error: 'Hanya tautan resmi youtube.com yang diperbolehkan.' });
+          return;
+        }
+        if (
+          !/^\/(@[a-zA-Z0-9._-]+|channel\/UC[a-zA-Z0-9_-]+|c\/[a-zA-Z0-9._-]+|user\/[a-zA-Z0-9._-]+)\/?$/.test(
+            parsed.pathname,
+          )
+        ) {
+          res.status(400).json({
+            error: 'Gunakan tautan halaman channel YouTube (contoh: https://www.youtube.com/@namachannel).',
+          });
+          return;
+        }
+        targetUrl = new URL(`https://www.youtube.com${parsed.pathname}`);
+      }
+
+      const pageRes = await fetch(targetUrl.toString(), {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (compatible; KisahStudio/1.0)',
+          'Accept-Language': 'en-US,en;q=0.9',
+        },
+      });
+      if (!pageRes.ok) {
+        res.status(404).json({ error: 'Channel YouTube tidak ditemukan atau bersifat privat.' });
+        return;
+      }
+
+      const finalUrl = new URL(pageRes.url);
+      if (!['www.youtube.com', 'youtube.com', 'm.youtube.com'].includes(finalUrl.hostname)) {
+        res.status(403).json({ error: 'Pengalihan halaman di luar youtube.com ditolak.' });
+        return;
+      }
+
+      const html = await pageRes.text();
+      const decodeHtml = (s: string) =>
+        s
+          .replace(/&amp;/g, '&')
+          .replace(/&quot;/g, '"')
+          .replace(/&#39;/g, "'")
+          .replace(/&lt;/g, '<')
+          .replace(/&gt;/g, '>');
+
+      const ogTitleMatch =
+        html.match(/<meta\s+property="og:title"\s+content="([^"]+)"/i) ||
+        html.match(/<meta\s+name="title"\s+content="([^"]+)"/i);
+      const ogImageMatch = html.match(/<meta\s+property="og:image"\s+content="([^"]+)"/i);
+      const vanityMatch = html.match(/"vanityChannelUrl":"https?:\/\/www\.youtube\.com\/(@[^"]+)"/i);
+
+      const channelTitle = decodeHtml((ogTitleMatch?.[1] || '').trim()) || rawInput;
+      const imageUrlRaw = decodeHtml((ogImageMatch?.[1] || '').trim());
+      const handle =
+        vanityMatch?.[1] ||
+        (rawInput.startsWith('@') ? rawInput : finalUrl.pathname.startsWith('/@') ? finalUrl.pathname.slice(1) : channelTitle);
+
+      if (!imageUrlRaw) {
+        res.status(404).json({ error: 'Logo avatar channel YouTube tidak ditemukan pada halaman tersebut.' });
+        return;
+      }
+
+      let avatarUrl: URL;
+      try {
+        avatarUrl = new URL(imageUrlRaw);
+      } catch {
+        res.status(502).json({ error: 'URL avatar channel YouTube tidak valid.' });
+        return;
+      }
+
+      const allowedCdnHosts = ['yt3.ggpht.com', 'yt3.googleusercontent.com'];
+      if (avatarUrl.protocol !== 'https:' || !allowedCdnHosts.includes(avatarUrl.hostname)) {
+        res.status(403).json({ error: 'Host gambar avatar berada di luar CDN resmi YouTube.' });
+        return;
+      }
+
+      const imgRes = await fetch(avatarUrl.toString());
+      if (!imgRes.ok) {
+        res.status(502).json({ error: 'Gagal mengunduh gambar logo channel YouTube.' });
+        return;
+      }
+      const contentType = imgRes.headers.get('content-type') || 'image/jpeg';
+      if (!contentType.startsWith('image/')) {
+        res.status(400).json({ error: 'Respons logo bukan file gambar valid.' });
+        return;
+      }
+
+      const arrayBuf = await imgRes.arrayBuffer();
+      const base64 = Buffer.from(arrayBuf).toString('base64');
+      res.json({
+        title: channelTitle,
+        handle,
+        dataUrl: `data:${contentType};base64,${base64}`,
+      });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Gagal mengambil data channel YouTube.',
+      });
+    }
+  });
+
   // Vite dev middleware vs production static serve
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');

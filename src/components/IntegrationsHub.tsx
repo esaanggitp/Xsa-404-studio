@@ -44,6 +44,7 @@ import { GoogleSignInMode } from '../lib/firebase';
 interface IntegrationsHubProps {
   user: User | null;
   accessToken: string | null;
+  hasYouTubeScope: boolean;
   accessStatus: AccessStatusInfo | null;
   onRefreshAccess: () => Promise<void>;
   onGoogleSignIn: (mode?: GoogleSignInMode) => Promise<void>;
@@ -62,6 +63,7 @@ interface IntegrationsHubProps {
 export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
   user,
   accessToken,
+  hasYouTubeScope,
   accessStatus,
   onRefreshAccess,
   onGoogleSignIn,
@@ -100,7 +102,7 @@ export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
       const [files, events, channel] = await Promise.all([
         listDriveFiles(accessToken).catch(() => []),
         listUpcomingCalendarEvents(accessToken).catch(() => []),
-        fetchMyYouTubeChannel(accessToken).catch(() => null),
+        hasYouTubeScope ? fetchMyYouTubeChannel(accessToken).catch(() => null) : Promise.resolve(null),
       ]);
       setDriveFiles(files);
       setCalendarEvents(events);
@@ -115,7 +117,7 @@ export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
       loadWorkspaceOverview();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accessToken]);
+  }, [accessToken, hasYouTubeScope]);
 
   if (!user || !accessToken) {
     return (
@@ -420,15 +422,26 @@ export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
               </select>
             </div>
             <div className="flex items-end">
-              <button
-                type="button"
-                onClick={handleUploadToYouTube}
-                disabled={scenes.length === 0}
-                className="w-full flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold bg-[#E5A93C] text-[#0B0E14] hover:bg-[#F0B84E] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap"
-              >
-                <UploadCloud className="w-3.5 h-3.5" />
-                <span>Upload Draf ke YouTube</span>
-              </button>
+              {!hasYouTubeScope ? (
+                <button
+                  type="button"
+                  onClick={() => onGoogleSignIn('youtube')}
+                  className="w-full flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold bg-red-600/20 border border-red-500/40 text-red-200 hover:bg-red-600/30 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <Youtube className="w-3.5 h-3.5 text-red-400" />
+                  <span>Berikan Izin YouTube</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleUploadToYouTube}
+                  disabled={scenes.length === 0}
+                  className="w-full flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold bg-[#E5A93C] text-[#0B0E14] hover:bg-[#F0B84E] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap"
+                >
+                  <UploadCloud className="w-3.5 h-3.5" />
+                  <span>Upload Draf ke YouTube</span>
+                </button>
+              )}
             </div>
           </div>
         </section>
