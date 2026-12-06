@@ -26,11 +26,13 @@ import {
 } from './types/studio';
 import {
   DEFAULT_WATERMARK_PRESET,
+  getMusicMoodLabel,
+  getPresetBackdropLabel,
   MUSIC_MOOD_OPTIONS,
   PRESET_BACKDROPS,
   STARTER_PROMPTS,
   STORY_LANGUAGES,
-  VISUAL_STYLES,
+  VISUAL_STYLE_ITEMS,
   VOICE_OPTIONS,
 } from './constants/presets';
 import {
@@ -59,29 +61,47 @@ import { WatermarkStudio } from './components/WatermarkStudio';
 import { MonetizationPanel } from './components/MonetizationPanel';
 import { IntegrationsHub } from './components/IntegrationsHub';
 import { ProjectsView } from './components/ProjectsView';
+import { PreferencesControls } from './components/PreferencesControls';
+import {
+  AppPreferencesProvider,
+  formatMsg,
+  UiLanguage,
+  useAppPreferences,
+} from './contexts/AppPreferencesContext';
 
 type StudioTab = 'studio' | 'projects' | 'watermark' | 'integrations';
 
-function createInitialProject(uid = 'local'): StoryProject {
+function createInitialProject(uid = 'local', uiLang: UiLanguage = 'id'): StoryProject {
   const id = `proj_${Date.now()}`;
+  const isEn = uiLang === 'en';
   return {
     id,
     ownerId: uid,
-    title: 'Sumpah Palapa & Kejayaan Maritim Majapahit',
-    topic:
-      'Kisah nyata strategi Mahapatih Gajah Mada menyatukan Nusantara melalui Sumpah Palapa dan armada laut Majapahit abad ke-14.',
-    language: 'Indonesian',
+    title: isEn
+      ? 'The Palapa Oath & Majapahit Maritime Glory'
+      : 'Sumpah Palapa & Kejayaan Maritim Majapahit',
+    topic: isEn
+      ? 'The true chronicle of Prime Minister Gajah Mada uniting the archipelago through the Palapa Oath and the 14th-century Majapahit naval fleet.'
+      : 'Kisah nyata strategi Mahapatih Gajah Mada menyatukan Nusantara melalui Sumpah Palapa dan armada laut Majapahit abad ke-14.',
+    language: isEn ? 'English' : 'Indonesian',
     visualStyle: 'Arsip Kerajaan Nusantara Epik',
     aspectRatio: '16:9',
     voiceName: 'Charon',
-    voiceStyle: 'Berwibawa, sinematik, dan tenang seperti narator film dokumenter sejarah',
+    voiceStyle: isEn
+      ? 'Authoritative, cinematic, and calm like a historical documentary narrator'
+      : 'Berwibawa, sinematik, dan tenang seperti narator film dokumenter sejarah',
     musicMood: 'ancient-mystic',
     watermarkPresetId: DEFAULT_WATERMARK_PRESET.id,
     status: 'draft',
-    seoTitle: 'Rahasia Sumpah Palapa: Bagaimana Majapahit Menguasai Lautan Nusantara',
-    seoDescription:
-      'Menelusuri strategi maritim dan diplomasi Mahapatih Gajah Mada dalam membangun kejayaan Kerajaan Majapahit pada abad ke-14.',
-    seoTags: ['sejarah nusantara', 'majapahit', 'gajah mada', 'sumpah palapa', 'dokumenter sejarah'],
+    seoTitle: isEn
+      ? 'Secret of the Palapa Oath: How Majapahit Ruled the Nusantara Seas'
+      : 'Rahasia Sumpah Palapa: Bagaimana Majapahit Menguasai Lautan Nusantara',
+    seoDescription: isEn
+      ? 'Exploring the maritime strategy and diplomacy of Mahapatih Gajah Mada in building the Majapahit Empire during the 14th century.'
+      : 'Menelusuri strategi maritim dan diplomasi Mahapatih Gajah Mada dalam membangun kejayaan Kerajaan Majapahit pada abad ke-14.',
+    seoTags: isEn
+      ? ['nusantara history', 'majapahit', 'gajah mada', 'palapa oath', 'history documentary']
+      : ['sejarah nusantara', 'majapahit', 'gajah mada', 'sumpah palapa', 'dokumenter sejarah'],
     monetizationSyntheticDisclosure: true,
     monetizationOriginalityChecked: true,
     driveVideoFileId: '',
@@ -92,18 +112,26 @@ function createInitialProject(uid = 'local'): StoryProject {
   };
 }
 
-function createInitialScenes(projectId: string, uid = 'local'): StoryScene[] {
+function createInitialScenes(
+  projectId: string,
+  uid = 'local',
+  uiLang: UiLanguage = 'id',
+): StoryScene[] {
+  const isEn = uiLang === 'en';
   return [
     {
       id: `sc_${Date.now()}_1`,
       ownerId: uid,
       projectId,
       orderIndex: 0,
-      chapterTitle: 'Pembuka: Gema di Pendopo Agung',
-      narrationText:
-        'Tahun 1336 Masehi, di hadapan para pembesar Kerajaan Majapahit, seorang panglima mengucapkan ikrar yang kelak mengubah peta Asia Tenggara.',
+      chapterTitle: isEn
+        ? 'Opening: Echoes in the Grand Pavilion'
+        : 'Pembuka: Gema di Pendopo Agung',
+      narrationText: isEn
+        ? 'In 1336 AD, before the nobles of the Majapahit Empire, a commander swore a sacred vow that would reshape the map of Southeast Asia.'
+        : 'Tahun 1336 Masehi, di hadapan para pembesar Kerajaan Majapahit, seorang panglima mengucapkan ikrar yang kelak mengubah peta Asia Tenggara.',
       visualPrompt:
-        'Candi batu Majapahit yang megah terselubung kabut pagi dengan berkas cahaya matahari keemasan',
+        'Majestic Majapahit stone temple shrouded in morning mist with golden rays of sunlight',
       cameraMotion: 'zoom-in',
       atmosphereEffect: 'sunbeams',
       durationSec: 7,
@@ -117,11 +145,12 @@ function createInitialScenes(projectId: string, uid = 'local'): StoryScene[] {
       ownerId: uid,
       projectId,
       orderIndex: 1,
-      chapterTitle: 'Armada Jong di Lautan',
-      narrationText:
-        'Tidak hanya mengandalkan pasukan darat, Majapahit membangun kapal-kapal jong raksasa yang menghubungkan jalur rempah dari Sumatera hingga Maluku.',
+      chapterTitle: isEn ? 'The Jong Fleet Across the Seas' : 'Armada Jong di Lautan',
+      narrationText: isEn
+        ? 'Not relying on land forces alone, Majapahit built colossal jong ships connecting the spice routes from Sumatra to the Maluku islands.'
+        : 'Tidak hanya mengandalkan pasukan darat, Majapahit membangun kapal-kapal jong raksasa yang menghubungkan jalur rempah dari Sumatera hingga Maluku.',
       visualPrompt:
-        'Siluet kapal layar Nusantara kuno berlayar melintasi lautan berkabut saat senja keemasan',
+        'Silhouette of ancient Nusantara sailing ship crossing misty ocean at golden dusk',
       cameraMotion: 'pan-right',
       atmosphereEffect: 'mist',
       durationSec: 7,
@@ -135,11 +164,12 @@ function createInitialScenes(projectId: string, uid = 'local'): StoryScene[] {
       ownerId: uid,
       projectId,
       orderIndex: 2,
-      chapterTitle: 'Warisan Persatuan Nusantara',
-      narrationText:
-        'Sumpah Palapa menjadi pengingat bahwa visi besar membutuhkan ketekunan bertahun-tahun sebelum sejarah mencatat hasilnya.',
+      chapterTitle: isEn ? 'Legacy of Archipelago Unity' : 'Warisan Persatuan Nusantara',
+      narrationText: isEn
+        ? 'The Palapa Oath stands as a timeless reminder that grand visions demand years of perseverance before history records their triumph.'
+        : 'Sumpah Palapa menjadi pengingat bahwa visi besar membutuhkan ketekunan bertahun-tahun sebelum sejarah mencatat hasilnya.',
       visualPrompt:
-        'Astrolab dan peta navigasi kuno di atas meja kayu dalam pencahayaan dramatis dokumenter',
+        'Ancient brass astrolabe and navigation maps on wooden desk under dramatic documentary lighting',
       cameraMotion: 'drift-diagonal',
       atmosphereEffect: 'stars',
       durationSec: 7,
@@ -151,7 +181,30 @@ function createInitialScenes(projectId: string, uid = 'local'): StoryScene[] {
   ];
 }
 
+const CAMERA_MOTION_KEYS: CameraMotion[] = [
+  'zoom-in',
+  'zoom-out',
+  'pan-left',
+  'pan-right',
+  'drift-diagonal',
+  'tilt-up',
+  'pulse-beat',
+  'static',
+];
+
+const ATMOSPHERE_KEYS: AtmosphereEffect[] = [
+  'sunbeams',
+  'mist',
+  'embers',
+  'stars',
+  'rain',
+  'snow',
+  'light-leak',
+  'none',
+];
+
 function StudioApp() {
+  const { t, uiLang } = useAppPreferences();
   const [activeTab, setActiveTab] = useState<StudioTab>('studio');
   const [user, setUser] = useState<User | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
@@ -165,10 +218,10 @@ function StudioApp() {
   ]);
   const [activeWatermark, setActiveWatermark] = useState<WatermarkPreset>(DEFAULT_WATERMARK_PRESET);
 
-  const initialProj = useMemo(() => createInitialProject('local'), []);
+  const initialProj = useMemo(() => createInitialProject('local', uiLang), []);
   const [project, setProject] = useState<StoryProject>(initialProj);
   const [scenes, setScenes] = useState<StoryScene[]>(() =>
-    createInitialScenes(initialProj.id, 'local'),
+    createInitialScenes(initialProj.id, 'local', uiLang),
   );
   const [activeSceneIndex, setActiveSceneIndex] = useState(0);
   const [targetMinutes, setTargetMinutes] = useState(2);
@@ -203,7 +256,6 @@ function StudioApp() {
     }
   };
 
-  // Boot Firebase connection check + auth listener
   useEffect(() => {
     testFirestoreConnection();
     const unsub = initFirebaseAuth(async (nextUser, token) => {
@@ -227,7 +279,7 @@ function StudioApp() {
         } catch (err) {
           setBanner({
             type: 'err',
-            text: err instanceof Error ? err.message : 'Gagal memuat data cloud Firestore.',
+            text: err instanceof Error ? err.message : t.messages.firestoreLoadErr,
           });
         } finally {
           setLoadingProjects(false);
@@ -238,6 +290,7 @@ function StudioApp() {
       }
     });
     return unsub;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const updateProject = (patch: Partial<StoryProject>) => {
@@ -263,17 +316,18 @@ function StudioApp() {
       setHasYouTubeScope(ytGranted);
       setBanner({
         type: 'ok',
-        text: `Terhubung sebagai ${signedInUser.displayName || signedInUser.email}.`,
+        text: formatMsg(t.messages.signedInAs, {
+          name: signedInUser.displayName || signedInUser.email || '',
+        }),
       });
       return token || null;
     } catch (err: any) {
       const code = String(err?.code || '');
-      let msg = err instanceof Error ? err.message : 'Autentikasi Google dibatalkan atau gagal.';
+      let msg = err instanceof Error ? err.message : t.messages.authCancelled;
       if (code.includes('unauthorized-domain')) {
-        msg = 'Domain preview belum terdaftar di Authorized Domains Firebase Authentication.';
+        msg = t.messages.unauthorizedDomain;
       } else if (code.includes('popup-closed-by-user')) {
-        msg =
-          'Jendela izin Google ditutup atau diblokir Error Otorisasi. Untuk mengambil logo YouTube tanpa OAuth, masukkan @handle channel Anda di tab Watermark. Untuk izin Workspace/Upload YouTube, pastikan email Anda terdaftar di Test users pada OAuth consent screen GCP.';
+        msg = t.messages.popupBlocked;
       }
       setBanner({
         type: 'err',
@@ -287,16 +341,14 @@ function StudioApp() {
     if (!user) {
       setBanner({
         type: 'err',
-        text: 'Silakan klik "Masuk Google" di pojok kanan atas terlebih dahulu untuk memakai fitur AI.',
+        text: t.messages.loginRequiredAi,
       });
       return false;
     }
     if (accessStatus && !accessStatus.authorized) {
       setBanner({
         type: 'err',
-        text:
-          accessStatus.reason ||
-          'Akses AI dibatasi oleh pemilik aplikasi. Hubungi pemilik untuk mendaftarkan email Anda.',
+        text: accessStatus.reason || t.messages.aiRestricted,
       });
       return false;
     }
@@ -306,7 +358,7 @@ function StudioApp() {
   const handleGenerateStoryboard = async () => {
     if (!ensureAiAccessOrNotify()) return;
     if (!project.topic.trim() || project.topic.trim().length < 3) {
-      setBanner({ type: 'err', text: 'Masukkan topik atau tema storytelling terlebih dahulu.' });
+      setBanner({ type: 'err', text: t.messages.enterTopicFirst });
       return;
     }
     setBusyStoryboard(true);
@@ -326,7 +378,7 @@ function StudioApp() {
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Gagal menghasilkan naskah storyboard.');
+      if (!res.ok) throw new Error(data.error || t.messages.storyboardFailed);
 
       const uid = user?.uid || 'local';
       const validMotions: CameraMotion[] = [
@@ -354,7 +406,7 @@ function StudioApp() {
         ownerId: uid,
         projectId: project.id,
         orderIndex: idx,
-        chapterTitle: String(item.chapterTitle || `Adegan ${idx + 1}`).slice(0, 100),
+        chapterTitle: String(item.chapterTitle || `Scene ${idx + 1}`).slice(0, 100),
         narrationText: String(item.narrationText || '').slice(0, 2000),
         visualPrompt: String(item.visualPrompt || '').slice(0, 800),
         cameraMotion: (validMotions.includes(item.cameraMotion)
@@ -384,14 +436,22 @@ function StudioApp() {
       });
       setBanner({
         type: 'ok',
-        text: `Storyboard "${data.title}" (${generatedScenes.length} adegan) dibuat. Sedang menggambar ilustrasi unik tiap adegan...`,
+        text: formatMsg(t.messages.storyboardCreated, {
+          title: data.title || project.title,
+          count: generatedScenes.length,
+        }),
       });
       setBusyStoryboard(false);
-      await generateUniqueVisualsForScenes(generatedScenes, project.visualStyle, project.aspectRatio, data.title);
+      await generateUniqueVisualsForScenes(
+        generatedScenes,
+        project.visualStyle,
+        project.aspectRatio,
+        data.title,
+      );
     } catch (err) {
       setBanner({
         type: 'err',
-        text: err instanceof Error ? err.message : 'Gagal membuat storyboard.',
+        text: err instanceof Error ? err.message : t.messages.storyboardFailed,
       });
     } finally {
       setBusyStoryboard(false);
@@ -415,12 +475,11 @@ function StudioApp() {
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Gagal membuat sulih suara TTS.');
+      if (!res.ok) throw new Error(data.error || t.messages.ttsFailed);
 
       const dataUrl = `data:${data.mimeType || 'audio/wav'};base64,${data.audioBase64}`;
       await putCachedAsset(`audio_${target.id}`, dataUrl);
 
-      // Detect real WAV duration via AudioContext
       let realDur = target.durationSec;
       try {
         const tmpCtx = new AudioContext();
@@ -440,7 +499,7 @@ function StudioApp() {
       updateSceneAt(idx, { audioStatus: 'error' });
       setBanner({
         type: 'err',
-        text: err instanceof Error ? err.message : 'Gagal menghasilkan audio TTS.',
+        text: err instanceof Error ? err.message : t.messages.ttsErr,
       });
     } finally {
       setBusySceneId(null);
@@ -498,7 +557,11 @@ function StudioApp() {
       if (successCount > 0) {
         setBanner({
           type: 'ok',
-          text: `${storyTitle ? `"${storyTitle}": ` : ''}${successCount}/${targetScenesList.length} adegan kini memiliki ilustrasi unik & animasi sesuai cerita.`,
+          text: formatMsg(t.messages.visualsSuccess, {
+            titlePrefix: storyTitle ? `"${storyTitle}": ` : '',
+            ok: successCount,
+            total: targetScenesList.length,
+          }),
         });
       }
     } finally {
@@ -528,7 +591,7 @@ function StudioApp() {
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Gagal membuat ilustrasi SVG adegan.');
+      if (!res.ok) throw new Error(data.error || t.messages.svgFailed);
 
       setScenes((prev) =>
         prev.map((s) =>
@@ -540,7 +603,7 @@ function StudioApp() {
     } catch (err) {
       setBanner({
         type: 'err',
-        text: err instanceof Error ? err.message : 'Gagal membuat ilustrasi vektor adegan.',
+        text: err instanceof Error ? err.message : t.messages.svgErr,
       });
     } finally {
       setBusySceneId(null);
@@ -564,7 +627,7 @@ function StudioApp() {
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Gagal memoles narasi.');
+      if (!res.ok) throw new Error(data.error || t.messages.rewriteFailed);
       updateSceneAt(idx, {
         narrationText: data.narrationText,
         audioStatus: 'pending',
@@ -573,7 +636,7 @@ function StudioApp() {
     } catch (err) {
       setBanner({
         type: 'err',
-        text: err instanceof Error ? err.message : 'Gagal memoles narasi adegan.',
+        text: err instanceof Error ? err.message : t.messages.rewriteErr,
       });
     } finally {
       setBusySceneId(null);
@@ -592,7 +655,7 @@ function StudioApp() {
       updateProject({ status: 'ready' });
       setBanner({
         type: 'ok',
-        text: 'Seluruh suara narasi TTS untuk semua adegan selesai diproduksi.',
+        text: t.messages.batchTtsDone,
       });
     } finally {
       setBusyBatchMedia(false);
@@ -601,7 +664,7 @@ function StudioApp() {
 
   const handleExportVideo = async () => {
     if (scenes.length === 0) return;
-    setExportProgress({ active: true, percent: 2, label: 'Menyiapkan komposisi video...' });
+    setExportProgress({ active: true, percent: 2, label: t.messages.exportPreparing });
     setBanner(null);
     try {
       const result = await exportStoryVideo({
@@ -624,12 +687,12 @@ function StudioApp() {
       updateProject({ status: 'exported' });
       setBanner({
         type: 'ok',
-        text: `Video berhasil dirender (${Math.round(result.durationSec)} detik) dan diunduh.`,
+        text: formatMsg(t.messages.exportSuccess, { secs: Math.round(result.durationSec) }),
       });
     } catch (err) {
       setBanner({
         type: 'err',
-        text: err instanceof Error ? err.message : 'Gagal merender video.',
+        text: err instanceof Error ? err.message : t.messages.exportErr,
       });
     } finally {
       setExportProgress({ active: false, percent: 0, label: '' });
@@ -656,11 +719,14 @@ function StudioApp() {
       const refreshed = await fetchUserProjects(user.uid);
       setProjects(refreshed);
       setProject(updatedProject);
-      setBanner({ type: 'ok', text: `Proyek "${project.title}" berhasil disimpan ke cloud.` });
+      setBanner({
+        type: 'ok',
+        text: formatMsg(t.messages.projectSaved, { title: project.title }),
+      });
     } catch (err) {
       setBanner({
         type: 'err',
-        text: err instanceof Error ? err.message : 'Gagal menyimpan proyek ke Firestore.',
+        text: err instanceof Error ? err.message : t.messages.projectSaveErr,
       });
     } finally {
       setBusySaveProject(false);
@@ -688,7 +754,9 @@ function StudioApp() {
         }),
       );
       setProject(selected);
-      setScenes(hydrated.length > 0 ? hydrated : createInitialScenes(selected.id, user.uid));
+      setScenes(
+        hydrated.length > 0 ? hydrated : createInitialScenes(selected.id, user.uid, uiLang),
+      );
       setActiveSceneIndex(0);
       const matchedWm = watermarkPresets.find((w) => w.id === selected.watermarkPresetId);
       if (matchedWm) setActiveWatermark(matchedWm);
@@ -696,7 +764,7 @@ function StudioApp() {
     } catch (err) {
       setBanner({
         type: 'err',
-        text: err instanceof Error ? err.message : 'Gagal membuka proyek.',
+        text: err instanceof Error ? err.message : t.messages.projectOpenErr,
       });
     }
   };
@@ -743,7 +811,10 @@ function StudioApp() {
     const reader = new FileReader();
     reader.onload = () => {
       setCustomMusicDataUrl(String(reader.result || ''));
-      setBanner({ type: 'ok', text: `Musik latar "${file.name}" dimuat ke mixer audio.` });
+      setBanner({
+        type: 'ok',
+        text: formatMsg(t.messages.customMusicLoaded, { name: file.name }),
+      });
     };
     reader.readAsDataURL(file);
   };
@@ -774,27 +845,27 @@ function StudioApp() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0B0E14] text-[#F3F4F6] flex flex-col">
+    <div className="min-h-screen bg-[#F5F4F0] text-neutral-900 dark:bg-[#0B0E14] dark:text-[#F3F4F6] flex flex-col transition-colors">
       {/* Strict 3-Zone Single-Row Top Bar Contract */}
-      <header className="border-b border-white/8 bg-[#0B0E14]/95 sticky top-0 z-30">
-        <div className="max-w-[1440px] mx-auto px-6 h-16 flex items-center justify-between gap-8">
+      <header className="border-b border-neutral-200 dark:border-white/8 bg-white/95 dark:bg-[#0B0E14]/95 backdrop-blur-xs sticky top-0 z-30">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 sm:gap-8">
           {/* Zone 1: Single text element wordmark */}
           <button
             type="button"
             onClick={() => setActiveTab('studio')}
-            className="text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0 font-display cursor-pointer"
+            className="text-lg font-bold tracking-tight text-neutral-950 dark:text-white whitespace-nowrap shrink-0 font-display cursor-pointer"
           >
             KisahStudio
           </button>
 
           {/* Zone 2: 4 single-line navigation links */}
-          <nav className="flex items-center gap-6 overflow-x-auto">
+          <nav className="flex items-center gap-4 sm:gap-6 overflow-x-auto">
             {(
               [
-                { id: 'studio', label: 'Studio' },
-                { id: 'projects', label: 'Proyek' },
-                { id: 'watermark', label: 'Watermark' },
-                { id: 'integrations', label: 'Integrasi' },
+                { id: 'studio', label: t.nav.studio },
+                { id: 'projects', label: t.nav.projects },
+                { id: 'watermark', label: t.nav.watermark },
+                { id: 'integrations', label: t.nav.integrations },
               ] as { id: StudioTab; label: string }[]
             ).map((nav) => {
               const active = activeTab === nav.id;
@@ -805,8 +876,8 @@ function StudioApp() {
                   onClick={() => setActiveTab(nav.id)}
                   className={`py-5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     active
-                      ? 'border-[#E5A93C] text-white'
-                      : 'border-transparent text-neutral-400 hover:text-neutral-100'
+                      ? 'border-[#E5A93C] text-neutral-950 dark:text-white'
+                      : 'border-transparent text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100'
                   }`}
                 >
                   {nav.label}
@@ -815,17 +886,21 @@ function StudioApp() {
             })}
           </nav>
 
-          {/* Zone 3: 1 primary action */}
-          <div className="flex items-center gap-3 shrink-0">
+          {/* Zone 3: Language & Theme controls + Primary Action */}
+          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+            <PreferencesControls compact />
+
             {user ? (
               <button
                 type="button"
                 onClick={handleSaveProjectToCloud}
                 disabled={busySaveProject}
-                className="flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-[#E5A93C] text-[#0B0E14] rounded-lg hover:bg-[#F0B84E] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
+                className="flex items-center gap-2 px-3.5 sm:px-4 py-2 text-xs font-semibold bg-[#E5A93C] text-[#0B0E14] rounded-lg hover:bg-[#F0B84E] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
               >
                 <Save className="w-3.5 h-3.5" />
-                <span>{busySaveProject ? 'Menyimpan...' : 'Simpan Proyek'}</span>
+                <span className="hidden sm:inline">
+                  {busySaveProject ? t.common.saving : t.nav.saveProject}
+                </span>
               </button>
             ) : (
               <button
@@ -834,7 +909,7 @@ function StudioApp() {
                 disabled={!authReady}
                 className="px-4 py-2 text-xs font-semibold bg-[#E5A93C] text-[#0B0E14] rounded-lg hover:bg-[#F0B84E] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
               >
-                Masuk Google
+                {t.nav.signInGoogle}
               </button>
             )}
           </div>
@@ -842,22 +917,22 @@ function StudioApp() {
       </header>
 
       {/* Main Content Container */}
-      <main className="flex-1 max-w-[1440px] w-full mx-auto px-6 py-6 space-y-6">
+      <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
         {banner && (
           <div
             className={`flex items-center justify-between gap-4 px-4 py-3 rounded-xl border text-xs ${
               banner.type === 'ok'
-                ? 'bg-emerald-950/35 border-emerald-500/30 text-emerald-300'
-                : 'bg-red-950/35 border-red-500/30 text-red-300'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/35 dark:border-emerald-500/30 dark:text-emerald-300'
+                : 'bg-red-50 border-red-200 text-red-700 dark:bg-red-950/35 dark:border-red-500/30 dark:text-red-300'
             }`}
           >
             <span>{banner.text}</span>
             <button
               type="button"
               onClick={() => setBanner(null)}
-              className="text-neutral-400 hover:text-white shrink-0"
+              className="text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white shrink-0"
             >
-              Tutup
+              {t.common.close}
             </button>
           </div>
         )}
@@ -865,680 +940,702 @@ function StudioApp() {
         {activeTab === 'studio' && (
           <>
             {accessStatus?.isOwner && (
-              <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-xl border border-white/8 bg-[#141821] text-xs">
-                <span className="text-neutral-300">
-                  Mode Pemilik Aktif (<span className="text-[#E5A93C] font-medium">{user.email}</span>) · Fitur AI terkunci hanya untuk email yang Anda izinkan.
+              <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-xl border border-neutral-200 dark:border-white/8 bg-white dark:bg-[#141821] text-xs shadow-xs dark:shadow-none">
+                <span className="text-neutral-700 dark:text-neutral-300">
+                  {t.studio.ownerBannerPrefix} (
+                  <span className="text-amber-700 dark:text-[#E5A93C] font-medium">
+                    {user.email}
+                  </span>
+                  ) · {t.studio.ownerBannerSuffix}
                 </span>
                 <button
                   type="button"
                   onClick={() => setActiveTab('integrations')}
-                  className="px-3 py-1 border border-white/15 rounded-lg text-neutral-200 hover:bg-white/5 transition-colors cursor-pointer"
+                  className="px-3 py-1 border border-neutral-300 text-neutral-800 hover:bg-neutral-100 dark:border-white/15 rounded-lg dark:text-neutral-200 dark:hover:bg-white/5 transition-colors cursor-pointer"
                 >
-                  Kelola Akses Pengguna
+                  {t.studio.manageAccess}
                 </button>
               </div>
             )}
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* Left Sidebar: Story Prompt & Scene Builder */}
-            <aside className="lg:col-span-4 space-y-6">
-              <section className="bg-[#141821] border border-white/8 rounded-xl p-5 space-y-4">
-                <div className="flex items-center justify-between gap-2 border-b border-white/8 pb-3">
-                  <h1 className="text-base font-semibold text-white">Generator Cerita Gemini</h1>
-                  <span className="text-xs text-neutral-400 font-mono">{project.aspectRatio}</span>
-                </div>
-
-                {/* Quick Starter Templates */}
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-neutral-400">
-                    Contoh Tema Sejarah & Mitologi
-                  </label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {STARTER_PROMPTS.map((sp) => (
-                      <button
-                        key={sp.title}
-                        type="button"
-                        onClick={() =>
-                          updateProject({
-                            title: sp.title,
-                            topic: sp.topic,
-                            visualStyle: sp.style,
-                          })
-                        }
-                        className="px-2.5 py-1 text-xs bg-[#0B0E14] border border-white/10 text-neutral-300 hover:text-white hover:border-[#E5A93C]/50 rounded-md transition-colors text-left"
-                      >
-                        {sp.title.split(':')[0]}
-                      </button>
-                    ))}
+              {/* Left Sidebar: Story Prompt & Scene Builder */}
+              <aside className="lg:col-span-4 space-y-6">
+                <section className="bg-white dark:bg-[#141821] border border-neutral-200 dark:border-white/8 rounded-xl p-5 space-y-4 shadow-xs dark:shadow-none">
+                  <div className="flex items-center justify-between gap-2 border-b border-neutral-200 dark:border-white/8 pb-3">
+                    <h1 className="text-base font-semibold text-neutral-900 dark:text-white">
+                      {t.studio.generatorTitle}
+                    </h1>
+                    <span className="text-xs text-neutral-500 dark:text-neutral-400 font-mono">
+                      {project.aspectRatio}
+                    </span>
                   </div>
-                </div>
 
-                <div>
-                  <label className="block text-xs font-medium text-neutral-300 mb-1.5">
-                    Tema atau Ide Cerita Episode
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={project.topic}
-                    maxLength={600}
-                    onChange={(e) => updateProject({ topic: e.target.value })}
-                    placeholder="Contoh: Kisah mitologi Norse tentang runtuhnya Asgard saat Ragnarok..."
-                    className="w-full px-3 py-2 text-xs bg-[#0B0E14] border border-white/10 rounded-lg text-white focus:outline-none focus:border-[#E5A93C]"
-                  />
-                  {importedScript && (
-                    <p className="text-[11px] text-[#E5A93C] mt-1">
-                      Naskah dari Google Docs/Sheets siap diadaptasi ({importedScript.length} karakter).
-                    </p>
-                  )}
-                </div>
+                  {/* Quick Starter Templates */}
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-medium text-neutral-500 dark:text-neutral-400">
+                      {t.studio.starterLabel}
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {STARTER_PROMPTS.map((sp) => {
+                        const displayTitle = uiLang === 'en' ? sp.titleEn : sp.title;
+                        const displayTopic = uiLang === 'en' ? sp.topicEn : sp.topic;
+                        return (
+                          <button
+                            key={sp.title}
+                            type="button"
+                            onClick={() =>
+                              updateProject({
+                                title: displayTitle,
+                                topic: displayTopic,
+                                visualStyle: sp.style,
+                              })
+                            }
+                            className="px-2.5 py-1 text-xs bg-neutral-100 border border-neutral-200 text-neutral-700 hover:text-neutral-950 hover:border-amber-500 dark:bg-[#0B0E14] dark:border-white/10 dark:text-neutral-300 dark:hover:text-white dark:hover:border-[#E5A93C]/50 rounded-md transition-colors text-left"
+                          >
+                            {displayTitle.split(':')[0]}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
 
-                <div className="space-y-3">
                   <div>
-                    <label className="block text-xs font-medium text-neutral-300 mb-1">
-                      Bahasa Narasi
+                    <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">
+                      {t.studio.topicLabel}
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={project.topic}
+                      maxLength={600}
+                      onChange={(e) => updateProject({ topic: e.target.value })}
+                      placeholder={t.studio.topicPlaceholder}
+                      className="w-full px-3 py-2 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-white/10 rounded-lg text-neutral-900 dark:text-white focus:outline-none focus:border-[#E5A93C]"
+                    />
+                    {importedScript && (
+                      <p className="text-[11px] text-amber-700 dark:text-[#E5A93C] mt-1">
+                        {formatMsg(t.studio.importedScriptReady, {
+                          count: importedScript.length,
+                        })}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
+                        {t.studio.narrationLangLabel}
+                      </label>
+                      <select
+                        value={project.language}
+                        onChange={(e) => updateProject({ language: e.target.value })}
+                        className="w-full px-2.5 py-2 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-white/10 rounded-lg text-neutral-900 dark:text-white"
+                      >
+                        {STORY_LANGUAGES.map((l) => (
+                          <option key={l.value} value={l.value}>
+                            {l.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
+                          {t.studio.durationLabel}
+                        </label>
+                        <select
+                          value={isCustomMinutes ? 'custom' : String(targetMinutes)}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (val === 'custom') {
+                              setIsCustomMinutes(true);
+                              return;
+                            }
+                            setIsCustomMinutes(false);
+                            setTargetMinutes(Number(val));
+                          }}
+                          className="w-full px-2.5 py-2 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-white/10 rounded-lg text-neutral-900 dark:text-white font-mono"
+                        >
+                          <option value="0.5">{t.studio.durHalf}</option>
+                          <option value="1">{t.studio.durOne}</option>
+                          <option value="2">{t.studio.durTwo}</option>
+                          <option value="3">{t.studio.durThree}</option>
+                          <option value="5">{t.studio.durFive}</option>
+                          <option value="8">{t.studio.durEight}</option>
+                          <option value="10">{t.studio.durTen}</option>
+                          <option value="custom">{t.studio.durCustomOption}</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
+                          {t.studio.sceneCountLabel}
+                        </label>
+                        <select
+                          value={String(targetScenes)}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            setTargetScenes(v === 'auto' ? 'auto' : Number(v));
+                          }}
+                          className="w-full px-2.5 py-2 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-white/10 rounded-lg text-neutral-900 dark:text-white font-mono"
+                        >
+                          <option value="auto">{t.studio.scenesAuto}</option>
+                          {[3, 4, 5, 6, 8, 10, 12, 14, 16, 18].map((n) => (
+                            <option key={n} value={n}>
+                              {n} {t.studio.scenesUnit}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    {isCustomMinutes && (
+                      <div>
+                        <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
+                          {t.studio.customDurLabel}
+                        </label>
+                        <input
+                          type="number"
+                          min={0.5}
+                          max={15}
+                          step={0.5}
+                          value={targetMinutes}
+                          onChange={(e) => {
+                            const mins = Math.min(
+                              Math.max(Number(e.target.value) || 1, 0.5),
+                              15,
+                            );
+                            setTargetMinutes(mins);
+                          }}
+                          className="w-full px-3 py-2 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-white/10 rounded-lg text-neutral-900 dark:text-white font-mono tabular-nums focus:outline-none focus:border-[#E5A93C]"
+                        />
+                      </div>
+                    )}
+
+                    <p className="text-[11px] text-neutral-500 dark:text-neutral-400 font-mono tabular-nums">
+                      {formatMsg(t.studio.targetSummaryLine, {
+                        mins: targetMinutes,
+                        secs: Math.round(targetMinutes * 60),
+                        scenesPart:
+                          targetScenes === 'auto'
+                            ? t.studio.targetSummaryAuto
+                            : formatMsg(t.studio.targetSummaryFixed, { count: targetScenes }),
+                        words: Math.round(targetMinutes * 140),
+                      })}
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
+                      {t.studio.visualStyleLabel}
                     </label>
                     <select
-                      value={project.language}
-                      onChange={(e) => updateProject({ language: e.target.value })}
-                      className="w-full px-2.5 py-2 text-xs bg-[#0B0E14] border border-white/10 rounded-lg text-white"
+                      value={project.visualStyle}
+                      onChange={(e) => updateProject({ visualStyle: e.target.value })}
+                      className="w-full px-2.5 py-2 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-white/10 rounded-lg text-neutral-900 dark:text-white"
                     >
-                      {STORY_LANGUAGES.map((l) => (
-                        <option key={l.value} value={l.value}>
-                          {l.label}
+                      {VISUAL_STYLE_ITEMS.map((st) => (
+                        <option key={st.value} value={st.value}>
+                          {uiLang === 'en' ? st.labelEn : st.labelId}
                         </option>
                       ))}
                     </select>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-medium text-neutral-300 mb-1">
-                        Durasi Video (Menit)
+                      <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
+                        {t.studio.voiceLabel}
                       </label>
                       <select
-                        value={isCustomMinutes ? 'custom' : String(targetMinutes)}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          if (val === 'custom') {
-                            setIsCustomMinutes(true);
-                            return;
-                          }
-                          setIsCustomMinutes(false);
-                          const mins = Number(val);
-                          setTargetMinutes(mins);
-                        }}
-                        className="w-full px-2.5 py-2 text-xs bg-[#0B0E14] border border-white/10 rounded-lg text-white font-mono"
+                        value={project.voiceName}
+                        onChange={(e) => updateProject({ voiceName: e.target.value as VoiceName })}
+                        className="w-full px-2.5 py-2 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-white/10 rounded-lg text-neutral-900 dark:text-white"
                       >
-                        <option value="0.5">0.5 Menit (Shorts 30s)</option>
-                        <option value="1">1 Menit (60s)</option>
-                        <option value="2">2 Menit</option>
-                        <option value="3">3 Menit</option>
-                        <option value="5">5 Menit</option>
-                        <option value="8">8 Menit (Mid-roll)</option>
-                        <option value="10">10 Menit</option>
-                        <option value="custom">Kustom (Menit)...</option>
+                        {VOICE_OPTIONS.map((v) => (
+                          <option key={v.value} value={v.value}>
+                            {v.value}
+                          </option>
+                        ))}
                       </select>
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-neutral-300 mb-1">
-                        Jumlah Adegan
+                      <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
+                        {t.studio.musicLabel}
                       </label>
                       <select
-                        value={String(targetScenes)}
-                        onChange={(e) => {
-                          const v = e.target.value;
-                          setTargetScenes(v === 'auto' ? 'auto' : Number(v));
-                        }}
-                        className="w-full px-2.5 py-2 text-xs bg-[#0B0E14] border border-white/10 rounded-lg text-white font-mono"
+                        value={project.musicMood}
+                        onChange={(e) => updateProject({ musicMood: e.target.value as MusicMood })}
+                        className="w-full px-2.5 py-2 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-white/10 rounded-lg text-neutral-900 dark:text-white"
                       >
-                        <option value="auto">Otomatis (Sesuai Konten)</option>
-                        {[3, 4, 5, 6, 8, 10, 12, 14, 16, 18].map((n) => (
-                          <option key={n} value={n}>
-                            {n} Adegan
+                        {MUSIC_MOOD_OPTIONS.map((m) => (
+                          <option key={m.value} value={m.value}>
+                            {getMusicMoodLabel(m, uiLang)}
                           </option>
                         ))}
                       </select>
                     </div>
                   </div>
 
-                  {isCustomMinutes && (
-                    <div>
-                      <label className="block text-xs font-medium text-neutral-300 mb-1">
-                        Masukkan Durasi Kustom (0.5 – 15 Menit)
-                      </label>
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <label className="flex items-center gap-1.5 text-xs text-neutral-700 hover:text-neutral-950 dark:text-neutral-300 dark:hover:text-white cursor-pointer">
+                      <Music className="w-3.5 h-3.5 text-amber-600 dark:text-[#E5A93C]" />
+                      <span>
+                        {customMusicDataUrl ? t.studio.changeBgMusic : t.studio.uploadBgMusic}
+                      </span>
                       <input
-                        type="number"
-                        min={0.5}
-                        max={15}
-                        step={0.5}
-                        value={targetMinutes}
-                        onChange={(e) => {
-                          const mins = Math.min(Math.max(Number(e.target.value) || 1, 0.5), 15);
-                          setTargetMinutes(mins);
-                        }}
-                        className="w-full px-3 py-2 text-xs bg-[#0B0E14] border border-white/10 rounded-lg text-white font-mono tabular-nums focus:outline-none focus:border-[#E5A93C]"
+                        type="file"
+                        accept="audio/*"
+                        onChange={handleCustomMusicUpload}
+                        className="hidden"
                       />
-                    </div>
-                  )}
-
-                  <p className="text-[11px] text-neutral-400 font-mono tabular-nums">
-                    Target: {targetMinutes} menit ({Math.round(targetMinutes * 60)}s) ·{' '}
-                    {targetScenes === 'auto'
-                      ? 'Adegan otomatis sesuai alur cerita'
-                      : `${targetScenes} adegan`}{' '}
-                    · ~{Math.round(targetMinutes * 140)} kata narasi
-                  </p>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-neutral-300 mb-1">
-                    Gaya Visual Sinematik
-                  </label>
-                  <select
-                    value={project.visualStyle}
-                    onChange={(e) => updateProject({ visualStyle: e.target.value })}
-                    className="w-full px-2.5 py-2 text-xs bg-[#0B0E14] border border-white/10 rounded-lg text-white"
-                  >
-                    {VISUAL_STYLES.map((st) => (
-                      <option key={st} value={st}>
-                        {st}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-medium text-neutral-300 mb-1">
-                      Suara Narator TTS
                     </label>
-                    <select
-                      value={project.voiceName}
-                      onChange={(e) => updateProject({ voiceName: e.target.value as VoiceName })}
-                      className="w-full px-2.5 py-2 text-xs bg-[#0B0E14] border border-white/10 rounded-lg text-white"
-                    >
-                      {VOICE_OPTIONS.map((v) => (
-                        <option key={v.value} value={v.value}>
-                          {v.value}
-                        </option>
-                      ))}
-                    </select>
+                    {customMusicDataUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setCustomMusicDataUrl(null)}
+                        className="text-xs text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white"
+                      >
+                        {t.common.reset}
+                      </button>
+                    )}
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-medium text-neutral-300 mb-1">
-                      Musik Latar (Bebas Royalti)
-                    </label>
-                    <select
-                      value={project.musicMood}
-                      onChange={(e) => updateProject({ musicMood: e.target.value as MusicMood })}
-                      className="w-full px-2.5 py-2 text-xs bg-[#0B0E14] border border-white/10 rounded-lg text-white"
-                    >
-                      {MUSIC_MOOD_OPTIONS.map((m) => (
-                        <option key={m.value} value={m.value}>
-                          {m.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-2 pt-1">
-                  <label className="flex items-center gap-1.5 text-xs text-neutral-300 hover:text-white cursor-pointer">
-                    <Music className="w-3.5 h-3.5 text-[#E5A93C]" />
-                    <span>{customMusicDataUrl ? 'Ganti Audio Latar' : 'Unggah Musik MP3/WAV'}</span>
-                    <input
-                      type="file"
-                      accept="audio/*"
-                      onChange={handleCustomMusicUpload}
-                      className="hidden"
-                    />
-                  </label>
-                  {customMusicDataUrl && (
+                  <div className="grid grid-cols-1 gap-2 pt-2">
                     <button
                       type="button"
-                      onClick={() => setCustomMusicDataUrl(null)}
-                      className="text-xs text-neutral-400 hover:text-white"
+                      onClick={handleGenerateStoryboard}
+                      disabled={busyStoryboard || busyBatchVisuals}
+                      className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold bg-[#E5A93C] text-[#0B0E14] rounded-lg hover:bg-[#F0B84E] disabled:opacity-60 transition-colors"
                     >
-                      Reset
+                      {busyStoryboard ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Sparkles className="w-4 h-4" />
+                      )}
+                      <span>
+                        {busyStoryboard ? t.studio.btnGeneratingStory : t.studio.btnGenerateStory}
+                      </span>
                     </button>
-                  )}
-                </div>
 
-                <div className="grid grid-cols-1 gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={handleGenerateStoryboard}
-                    disabled={busyStoryboard || busyBatchVisuals}
-                    className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold bg-[#E5A93C] text-[#0B0E14] rounded-lg hover:bg-[#F0B84E] disabled:opacity-60 transition-colors"
-                  >
-                    {busyStoryboard ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Sparkles className="w-4 h-4" />
-                    )}
-                    <span>
-                      {busyStoryboard
-                        ? 'Menyusun Naskah & Adegan...'
-                        : 'Buat Naskah & Storyboard Otomatis'}
-                    </span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        generateUniqueVisualsForScenes(
+                          scenes,
+                          project.visualStyle,
+                          project.aspectRatio,
+                          project.title,
+                        )
+                      }
+                      disabled={busyBatchVisuals || busyStoryboard || scenes.length === 0}
+                      className="w-full flex items-center justify-center gap-2 px-4 py-2 text-xs font-medium border border-neutral-300 text-neutral-800 hover:bg-neutral-100 dark:border-white/15 dark:text-white dark:hover:bg-white/5 disabled:opacity-50 rounded-lg transition-colors"
+                    >
+                      {busyBatchVisuals ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-600 dark:text-[#E5A93C]" />
+                      ) : (
+                        <Film className="w-3.5 h-3.5 text-amber-600 dark:text-[#E5A93C]" />
+                      )}
+                      <span>
+                        {busyBatchVisuals
+                          ? t.studio.btnGeneratingVisuals
+                          : t.studio.btnGenerateVisuals}
+                      </span>
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() =>
-                      generateUniqueVisualsForScenes(
-                        scenes,
-                        project.visualStyle,
-                        project.aspectRatio,
-                        project.title,
-                      )
-                    }
-                    disabled={busyBatchVisuals || busyStoryboard || scenes.length === 0}
-                    className="w-full flex items-center justify-center gap-2 px-4 py-2 text-xs font-medium border border-white/15 text-white hover:bg-white/5 disabled:opacity-50 rounded-lg transition-colors"
-                  >
-                    {busyBatchVisuals ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[#E5A93C]" />
-                    ) : (
-                      <Film className="w-3.5 h-3.5 text-[#E5A93C]" />
-                    )}
-                    <span>
-                      {busyBatchVisuals
-                        ? 'Menggambar Visual Unik Tiap Adegan...'
-                        : 'Buat Visual Unik Semua Adegan'}
-                    </span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={handleBatchProduceAllAudioAndArt}
+                      disabled={busyBatchMedia || scenes.length === 0}
+                      className="w-full flex items-center justify-center gap-2 px-4 py-2 text-xs font-medium border border-neutral-300 text-neutral-800 hover:bg-neutral-100 dark:border-white/15 dark:text-white dark:hover:bg-white/5 disabled:opacity-50 rounded-lg transition-colors"
+                    >
+                      {busyBatchMedia ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <AudioLines className="w-3.5 h-3.5 text-amber-600 dark:text-[#E5A93C]" />
+                      )}
+                      <span>
+                        {busyBatchMedia ? t.studio.btnGeneratingTtsAll : t.studio.btnGenerateTtsAll}
+                      </span>
+                    </button>
+                  </div>
+                </section>
 
-                  <button
-                    type="button"
-                    onClick={handleBatchProduceAllAudioAndArt}
-                    disabled={busyBatchMedia || scenes.length === 0}
-                    className="w-full flex items-center justify-center gap-2 px-4 py-2 text-xs font-medium border border-white/15 text-white hover:bg-white/5 disabled:opacity-50 rounded-lg transition-colors"
-                  >
-                    {busyBatchMedia ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <AudioLines className="w-3.5 h-3.5 text-[#E5A93C]" />
-                    )}
-                    <span>
-                      {busyBatchMedia
-                        ? 'Membuat Sulih Suara...'
-                        : 'Hasilkan Suara Narasi Semua Adegan'}
-                    </span>
-                  </button>
-                </div>
-              </section>
+                {/* Storyboard Scenes List */}
+                <section className="bg-white dark:bg-[#141821] border border-neutral-200 dark:border-white/8 rounded-xl p-5 space-y-3 shadow-xs dark:shadow-none">
+                  <div className="flex items-center justify-between gap-2 border-b border-neutral-200 dark:border-white/8 pb-3">
+                    <h2 className="text-sm font-semibold text-neutral-900 dark:text-white">
+                      {t.studio.sceneListTitle}
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const motionCycle: CameraMotion[] = [
+                          'zoom-in',
+                          'pan-right',
+                          'tilt-up',
+                          'zoom-out',
+                          'pan-left',
+                          'drift-diagonal',
+                          'pulse-beat',
+                        ];
+                        const atmoCycle: AtmosphereEffect[] = [
+                          'sunbeams',
+                          'mist',
+                          'embers',
+                          'stars',
+                          'rain',
+                          'light-leak',
+                          'snow',
+                        ];
+                        const presetCycle = PRESET_BACKDROPS.map((b) => b.key);
+                        const nextIdx = scenes.length;
+                        const newScene: StoryScene = {
+                          id: `sc_${Date.now()}`,
+                          ownerId: user?.uid || 'local',
+                          projectId: project.id,
+                          orderIndex: nextIdx,
+                          chapterTitle: formatMsg(t.studio.newSceneChapter, { n: nextIdx + 1 }),
+                          narrationText: t.studio.newSceneNarration,
+                          visualPrompt: t.studio.newSceneVisualPrompt,
+                          cameraMotion: motionCycle[nextIdx % motionCycle.length],
+                          atmosphereEffect: atmoCycle[nextIdx % atmoCycle.length],
+                          durationSec: 6,
+                          visualSourceType: 'preset',
+                          presetAssetKey: presetCycle[nextIdx % presetCycle.length] || 'nusantara',
+                          svgMarkup: '',
+                          audioStatus: 'pending',
+                        };
+                        setScenes((prev) => [...prev, newScene]);
+                        setActiveSceneIndex(scenes.length);
+                      }}
+                      className="flex items-center gap-1 text-xs text-amber-700 dark:text-[#E5A93C] hover:underline"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>{t.studio.addScene}</span>
+                    </button>
+                  </div>
 
-              {/* Storyboard Scenes List */}
-              <section className="bg-[#141821] border border-white/8 rounded-xl p-5 space-y-3">
-                <div className="flex items-center justify-between gap-2 border-b border-white/8 pb-3">
-                  <h2 className="text-sm font-semibold text-white">Daftar Adegan</h2>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const motionCycle: CameraMotion[] = [
-                        'zoom-in',
-                        'pan-right',
-                        'tilt-up',
-                        'zoom-out',
-                        'pan-left',
-                        'drift-diagonal',
-                        'pulse-beat',
-                      ];
-                      const atmoCycle: AtmosphereEffect[] = [
-                        'sunbeams',
-                        'mist',
-                        'embers',
-                        'stars',
-                        'rain',
-                        'light-leak',
-                        'snow',
-                      ];
-                      const presetCycle = PRESET_BACKDROPS.map((b) => b.key);
-                      const nextIdx = scenes.length;
-                      const newScene: StoryScene = {
-                        id: `sc_${Date.now()}`,
-                        ownerId: user?.uid || 'local',
-                        projectId: project.id,
-                        orderIndex: nextIdx,
-                        chapterTitle: `Adegan ${nextIdx + 1}`,
-                        narrationText: 'Tulis narasi lanjutan cerita di sini.',
-                        visualPrompt: 'Lanskap bersejarah sinematik dengan pencahayaan dramatis',
-                        cameraMotion: motionCycle[nextIdx % motionCycle.length],
-                        atmosphereEffect: atmoCycle[nextIdx % atmoCycle.length],
-                        durationSec: 6,
-                        visualSourceType: 'preset',
-                        presetAssetKey: presetCycle[nextIdx % presetCycle.length] || 'nusantara',
-                        svgMarkup: '',
-                        audioStatus: 'pending',
-                      };
-                      setScenes((prev) => [...prev, newScene]);
-                      setActiveSceneIndex(scenes.length);
-                    }}
-                    className="flex items-center gap-1 text-xs text-[#E5A93C] hover:underline"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Tambah Adegan</span>
-                  </button>
-                </div>
-
-                <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
-                  {scenes.map((s, idx) => {
-                    const active = idx === activeSceneIndex;
-                    const thumbSrc = getSceneThumbnailSrc(s);
-                    return (
-                      <div
-                        key={s.id}
-                        className={`p-2.5 rounded-lg border transition-colors ${
-                          active
-                            ? 'border-[#E5A93C] bg-[#E5A93C]/8'
-                            : 'border-white/8 bg-[#0B0E14] hover:border-white/20'
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-2.5">
-                          <button
-                            type="button"
-                            onClick={() => setActiveSceneIndex(idx)}
-                            className="flex items-start gap-2.5 flex-1 text-left min-w-0"
-                          >
-                            <img
-                              src={thumbSrc}
-                              alt={s.chapterTitle}
-                              className="w-16 h-10 rounded object-cover shrink-0 border border-white/10 bg-[#141821]"
-                            />
-                            <div className="min-w-0 flex-1">
-                              <p className="text-xs font-semibold text-white truncate">
-                                {String(idx + 1).padStart(2, '0')}. {s.chapterTitle}
-                              </p>
-                              <p className="text-[11px] text-neutral-400 mt-0.5 line-clamp-1">
-                                {s.narrationText}
-                              </p>
-                              <p className="text-[11px] text-neutral-500 mt-1 font-mono tabular-nums truncate">
-                                {s.durationSec}s · {s.cameraMotion} · {s.atmosphereEffect || 'sunbeams'} ·{' '}
-                                {s.audioStatus === 'ready' ? 'Suara Siap' : 'Belum Ada Suara'}
-                              </p>
-                            </div>
-                          </button>
-
-                          {scenes.length > 1 && (
+                  <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
+                    {scenes.map((s, idx) => {
+                      const active = idx === activeSceneIndex;
+                      const thumbSrc = getSceneThumbnailSrc(s);
+                      return (
+                        <div
+                          key={s.id}
+                          className={`p-2.5 rounded-lg border transition-colors ${
+                            active
+                              ? 'border-[#E5A93C] bg-[#E5A93C]/12 dark:bg-[#E5A93C]/8'
+                              : 'border-neutral-200 bg-neutral-50 hover:border-neutral-300 dark:border-white/8 dark:bg-[#0B0E14] dark:hover:border-white/20'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2.5">
                             <button
                               type="button"
-                              onClick={() => {
-                                setScenes((prev) => prev.filter((_, i) => i !== idx));
-                                setActiveSceneIndex((curr) => Math.max(0, curr - 1));
-                              }}
-                              aria-label="Hapus adegan"
-                              className="p-1 text-neutral-500 hover:text-red-400 shrink-0"
+                              onClick={() => setActiveSceneIndex(idx)}
+                              className="flex items-start gap-2.5 flex-1 text-left min-w-0"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <img
+                                src={thumbSrc}
+                                alt={s.chapterTitle}
+                                className="w-16 h-10 rounded object-cover shrink-0 border border-neutral-300 dark:border-white/10 bg-neutral-200 dark:bg-[#141821]"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <p className="text-xs font-semibold text-neutral-900 dark:text-white truncate">
+                                  {String(idx + 1).padStart(2, '0')}. {s.chapterTitle}
+                                </p>
+                                <p className="text-[11px] text-neutral-600 dark:text-neutral-400 mt-0.5 line-clamp-1">
+                                  {s.narrationText}
+                                </p>
+                                <p className="text-[11px] text-neutral-500 mt-1 font-mono tabular-nums truncate">
+                                  {s.durationSec}s · {s.cameraMotion} ·{' '}
+                                  {s.atmosphereEffect || 'sunbeams'} ·{' '}
+                                  {s.audioStatus === 'ready'
+                                    ? t.studio.audioReady
+                                    : t.studio.audioPending}
+                                </p>
+                              </div>
                             </button>
-                          )}
+
+                            {scenes.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setScenes((prev) => prev.filter((_, i) => i !== idx));
+                                  setActiveSceneIndex((curr) => Math.max(0, curr - 1));
+                                }}
+                                aria-label={t.studio.deleteSceneAria}
+                                className="p-1 text-neutral-500 hover:text-red-600 dark:hover:text-red-400 shrink-0"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-            </aside>
-
-            {/* Right Workspace: Video Monitor + Scene Editor + Monetization */}
-            <div className="lg:col-span-8 space-y-6">
-              <StudioCanvas
-                scenes={scenes}
-                activeSceneIndex={activeSceneIndex}
-                onSelectScene={setActiveSceneIndex}
-                aspectRatio={project.aspectRatio}
-                onChangeAspectRatio={(r: AspectRatio) => updateProject({ aspectRatio: r })}
-                watermark={activeWatermark}
-                musicMood={project.musicMood}
-                customMusicDataUrl={customMusicDataUrl}
-                showSubtitles={showSubtitles}
-                onToggleSubtitles={() => setShowSubtitles((v) => !v)}
-                onExportVideo={handleExportVideo}
-                exportProgress={exportProgress}
-              />
-
-              {/* Active Scene Inspector */}
-              {activeScene && (
-                <section className="bg-[#141821] border border-white/8 rounded-xl p-5 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/8 pb-3">
-                    <div>
-                      <h2 className="text-sm font-semibold text-white">
-                        Penyunting Adegan {activeSceneIndex + 1}
-                      </h2>
-                      <p className="text-xs text-neutral-400">
-                        Sesuaikan narasi, pilih latar sinematik, buat ilustrasi vektor AI, dan hasilkan sulih suara.
-                      </p>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleRewriteSceneNarration(activeSceneIndex)}
-                        disabled={busySceneId === activeScene.id}
-                        className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-white/10 text-neutral-200 hover:text-white rounded-lg transition-colors"
-                      >
-                        <Wand2 className="w-3.5 h-3.5 text-[#E5A93C]" />
-                        <span>Poles Narasi</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleGenerateSceneSvg(activeSceneIndex)}
-                        disabled={busySceneId === activeScene.id}
-                        className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-white/10 text-neutral-200 hover:text-white rounded-lg transition-colors"
-                      >
-                        <Film className="w-3.5 h-3.5 text-[#E5A93C]" />
-                        <span>Ilustrasi Vektor AI</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleGenerateSceneTts(activeSceneIndex)}
-                        disabled={busySceneId === activeScene.id}
-                        className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-[#E5A93C] text-[#0B0E14] rounded-lg hover:bg-[#F0B84E] disabled:opacity-50 transition-colors"
-                      >
-                        {busySceneId === activeScene.id ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <AudioLines className="w-3.5 h-3.5" />
-                        )}
-                        <span>Buat Suara TTS</span>
-                      </button>
-                    </div>
+                      );
+                    })}
                   </div>
+                </section>
+              </aside>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-medium text-neutral-300 mb-1">
-                        Judul Babak (Chapter)
-                      </label>
-                      <input
-                        type="text"
-                        value={activeScene.chapterTitle}
-                        maxLength={100}
-                        onChange={(e) =>
-                          updateSceneAt(activeSceneIndex, { chapterTitle: e.target.value })
-                        }
-                        className="w-full px-3 py-2 text-xs bg-[#0B0E14] border border-white/10 rounded-lg text-white focus:outline-none focus:border-[#E5A93C]"
-                      />
+              {/* Right Workspace: Video Monitor + Scene Editor + Monetization */}
+              <div className="lg:col-span-8 space-y-6">
+                <StudioCanvas
+                  scenes={scenes}
+                  activeSceneIndex={activeSceneIndex}
+                  onSelectScene={setActiveSceneIndex}
+                  aspectRatio={project.aspectRatio}
+                  onChangeAspectRatio={(r: AspectRatio) => updateProject({ aspectRatio: r })}
+                  watermark={activeWatermark}
+                  musicMood={project.musicMood}
+                  customMusicDataUrl={customMusicDataUrl}
+                  showSubtitles={showSubtitles}
+                  onToggleSubtitles={() => setShowSubtitles((v) => !v)}
+                  onExportVideo={handleExportVideo}
+                  exportProgress={exportProgress}
+                />
+
+                {/* Active Scene Inspector */}
+                {activeScene && (
+                  <section className="bg-white dark:bg-[#141821] border border-neutral-200 dark:border-white/8 rounded-xl p-5 space-y-4 shadow-xs dark:shadow-none">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 dark:border-white/8 pb-3">
+                      <div>
+                        <h2 className="text-sm font-semibold text-neutral-900 dark:text-white">
+                          {formatMsg(t.studio.sceneInspectorTitle, { n: activeSceneIndex + 1 })}
+                        </h2>
+                        <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                          {t.studio.sceneInspectorDesc}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleRewriteSceneNarration(activeSceneIndex)}
+                          disabled={busySceneId === activeScene.id}
+                          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-neutral-300 text-neutral-700 hover:text-neutral-950 dark:border-white/10 dark:text-neutral-200 dark:hover:text-white rounded-lg transition-colors"
+                        >
+                          <Wand2 className="w-3.5 h-3.5 text-amber-600 dark:text-[#E5A93C]" />
+                          <span>{t.studio.btnRewrite}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleGenerateSceneSvg(activeSceneIndex)}
+                          disabled={busySceneId === activeScene.id}
+                          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-neutral-300 text-neutral-700 hover:text-neutral-950 dark:border-white/10 dark:text-neutral-200 dark:hover:text-white rounded-lg transition-colors"
+                        >
+                          <Film className="w-3.5 h-3.5 text-amber-600 dark:text-[#E5A93C]" />
+                          <span>{t.studio.btnVectorArt}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleGenerateSceneTts(activeSceneIndex)}
+                          disabled={busySceneId === activeScene.id}
+                          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-[#E5A93C] text-[#0B0E14] rounded-lg hover:bg-[#F0B84E] disabled:opacity-50 transition-colors"
+                        >
+                          {busySceneId === activeScene.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <AudioLines className="w-3.5 h-3.5" />
+                          )}
+                          <span>{t.studio.btnSceneTts}</span>
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div>
-                        <label className="block text-xs font-medium text-neutral-300 mb-1">
-                          Gerak Kamera
-                        </label>
-                        <select
-                          value={activeScene.cameraMotion}
-                          onChange={(e) =>
-                            updateSceneAt(activeSceneIndex, {
-                              cameraMotion: e.target.value as CameraMotion,
-                            })
-                          }
-                          className="w-full px-2.5 py-2 text-xs bg-[#0B0E14] border border-white/10 rounded-lg text-white"
-                        >
-                          <option value="zoom-in">Zoom In Halus</option>
-                          <option value="zoom-out">Zoom Out Epik</option>
-                          <option value="pan-left">Pan ke Kiri</option>
-                          <option value="pan-right">Pan ke Kanan</option>
-                          <option value="drift-diagonal">Geser Diagonal</option>
-                          <option value="tilt-up">Tilt ke Atas</option>
-                          <option value="pulse-beat">Detak Sinematik (Pulse)</option>
-                          <option value="static">Statis</option>
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-medium text-neutral-300 mb-1">
-                          Efek Atmosfer
-                        </label>
-                        <select
-                          value={activeScene.atmosphereEffect || 'sunbeams'}
-                          onChange={(e) =>
-                            updateSceneAt(activeSceneIndex, {
-                              atmosphereEffect: e.target.value as AtmosphereEffect,
-                            })
-                          }
-                          className="w-full px-2.5 py-2 text-xs bg-[#0B0E14] border border-white/10 rounded-lg text-white"
-                        >
-                          <option value="sunbeams">Sinar Cahaya & Debu Emas</option>
-                          <option value="mist">Kabut Bergerak</option>
-                          <option value="embers">Bara Api Epik</option>
-                          <option value="stars">Bintang Berkelip</option>
-                          <option value="rain">Hujan Badai & Kilat</option>
-                          <option value="snow">Salju / Abu Melayang</option>
-                          <option value="light-leak">Kilau Film Hangat</option>
-                          <option value="none">Tanpa Efek</option>
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-medium text-neutral-300 mb-1">
-                          Durasi (detik)
+                        <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
+                          {t.studio.chapterTitleLabel}
                         </label>
                         <input
-                          type="number"
-                          min={2}
-                          max={120}
-                          step={0.5}
-                          value={activeScene.durationSec}
+                          type="text"
+                          value={activeScene.chapterTitle}
+                          maxLength={100}
                           onChange={(e) =>
-                            updateSceneAt(activeSceneIndex, {
-                              durationSec: Math.max(2, Number(e.target.value) || 6),
-                            })
+                            updateSceneAt(activeSceneIndex, { chapterTitle: e.target.value })
                           }
-                          className="w-full px-2.5 py-2 text-xs bg-[#0B0E14] border border-white/10 rounded-lg text-white font-mono tabular-nums"
+                          className="w-full px-3 py-2 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-white/10 rounded-lg text-neutral-900 dark:text-white focus:outline-none focus:border-[#E5A93C]"
                         />
                       </div>
-                    </div>
-                  </div>
 
-                  <div>
-                    <label className="block text-xs font-medium text-neutral-300 mb-1">
-                      Teks Narasi & Subtitle Adegan
-                    </label>
-                    <textarea
-                      rows={3}
-                      value={activeScene.narrationText}
-                      maxLength={2000}
-                      onChange={(e) =>
-                        updateSceneAt(activeSceneIndex, {
-                          narrationText: e.target.value,
-                          audioStatus: 'pending',
-                        })
-                      }
-                      className="w-full px-3 py-2 text-xs bg-[#0B0E14] border border-white/10 rounded-lg text-white focus:outline-none focus:border-[#E5A93C]"
-                    />
-                  </div>
-
-                  {/* Visual Source Selector */}
-                  <div className="space-y-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <label className="text-xs font-medium text-neutral-300">
-                        Visual Pendukung Adegan (Klik Preset, Ilustrasi Vektor, atau Unggah)
-                      </label>
-                      <label className="flex items-center gap-1.5 text-xs text-[#E5A93C] hover:underline cursor-pointer">
-                        <ImagePlus className="w-3.5 h-3.5" />
-                        <span>Unggah Gambar Sendiri</span>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={(e) => handleSceneImageUpload(activeSceneIndex, e)}
-                          className="hidden"
-                        />
-                      </label>
-                    </div>
-
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                      {PRESET_BACKDROPS.map((b) => {
-                        const isSelected =
-                          activeScene.visualSourceType === 'preset' &&
-                          activeScene.presetAssetKey === b.key;
-                        return (
-                          <button
-                            key={b.key}
-                            type="button"
-                            onClick={() =>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
+                            {t.studio.cameraMotionLabel}
+                          </label>
+                          <select
+                            value={activeScene.cameraMotion}
+                            onChange={(e) =>
                               updateSceneAt(activeSceneIndex, {
-                                visualSourceType: 'preset',
-                                presetAssetKey: b.key,
+                                cameraMotion: e.target.value as CameraMotion,
                               })
                             }
-                            className={`group relative rounded-lg overflow-hidden border text-left transition-colors ${
-                              isSelected
-                                ? 'border-[#E5A93C]'
-                                : 'border-white/10 hover:border-white/30'
-                            }`}
+                            className="w-full px-2.5 py-2 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-white/10 rounded-lg text-neutral-900 dark:text-white"
                           >
-                            <img
-                              src={b.url}
-                              alt={b.label}
-                              referrerPolicy="no-referrer"
-                              className="w-full h-16 object-cover"
-                            />
-                            <div className="p-1.5 bg-[#0B0E14]">
-                              <p className="text-[11px] text-neutral-200 truncate">{b.label}</p>
-                            </div>
-                          </button>
-                        );
-                      })}
+                            {CAMERA_MOTION_KEYS.map((key) => (
+                              <option key={key} value={key}>
+                                {t.studio.motions[key]}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
+                            {t.studio.atmosphereLabel}
+                          </label>
+                          <select
+                            value={activeScene.atmosphereEffect || 'sunbeams'}
+                            onChange={(e) =>
+                              updateSceneAt(activeSceneIndex, {
+                                atmosphereEffect: e.target.value as AtmosphereEffect,
+                              })
+                            }
+                            className="w-full px-2.5 py-2 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-white/10 rounded-lg text-neutral-900 dark:text-white"
+                          >
+                            {ATMOSPHERE_KEYS.map((key) => (
+                              <option key={key} value={key}>
+                                {t.studio.atmospheres[key]}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
+                            {t.studio.durationSecLabel}
+                          </label>
+                          <input
+                            type="number"
+                            min={2}
+                            max={120}
+                            step={0.5}
+                            value={activeScene.durationSec}
+                            onChange={(e) =>
+                              updateSceneAt(activeSceneIndex, {
+                                durationSec: Math.max(2, Number(e.target.value) || 6),
+                              })
+                            }
+                            className="w-full px-2.5 py-2 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-white/10 rounded-lg text-neutral-900 dark:text-white font-mono tabular-nums"
+                          />
+                        </div>
+                      </div>
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-neutral-400 mb-1">
-                        Prompt Visual untuk Ilustrasi Vektor AI
+                      <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
+                        {t.studio.narrationTextLabel}
                       </label>
-                      <input
-                        type="text"
-                        value={activeScene.visualPrompt}
-                        maxLength={800}
+                      <textarea
+                        rows={3}
+                        value={activeScene.narrationText}
+                        maxLength={2000}
                         onChange={(e) =>
-                          updateSceneAt(activeSceneIndex, { visualPrompt: e.target.value })
+                          updateSceneAt(activeSceneIndex, {
+                            narrationText: e.target.value,
+                            audioStatus: 'pending',
+                          })
                         }
-                        className="w-full px-3 py-2 text-xs bg-[#0B0E14] border border-white/10 rounded-lg text-neutral-200 focus:outline-none focus:border-[#E5A93C]"
+                        className="w-full px-3 py-2 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-white/10 rounded-lg text-neutral-900 dark:text-white focus:outline-none focus:border-[#E5A93C]"
                       />
                     </div>
-                  </div>
 
-                  {activeScene.localAudioDataUrl && (
-                    <div className="pt-2 border-t border-white/8 flex items-center gap-3">
-                      <span className="text-xs text-neutral-400 shrink-0">Audio Narasi:</span>
-                      <audio controls src={activeScene.localAudioDataUrl} className="h-8 w-full" />
+                    {/* Visual Source Selector */}
+                    <div className="space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
+                          {t.studio.visualSourceLabel}
+                        </label>
+                        <label className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-[#E5A93C] hover:underline cursor-pointer">
+                          <ImagePlus className="w-3.5 h-3.5" />
+                          <span>{t.studio.uploadOwnImage}</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={(e) => handleSceneImageUpload(activeSceneIndex, e)}
+                            className="hidden"
+                          />
+                        </label>
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        {PRESET_BACKDROPS.map((b) => {
+                          const isSelected =
+                            activeScene.visualSourceType === 'preset' &&
+                            activeScene.presetAssetKey === b.key;
+                          const label = getPresetBackdropLabel(b, uiLang);
+                          return (
+                            <button
+                              key={b.key}
+                              type="button"
+                              onClick={() =>
+                                updateSceneAt(activeSceneIndex, {
+                                  visualSourceType: 'preset',
+                                  presetAssetKey: b.key,
+                                })
+                              }
+                              className={`group relative rounded-lg overflow-hidden border text-left transition-colors ${
+                                isSelected
+                                  ? 'border-[#E5A93C] ring-1 ring-[#E5A93C]/40'
+                                  : 'border-neutral-200 hover:border-neutral-400 dark:border-white/10 dark:hover:border-white/30'
+                              }`}
+                            >
+                              <img
+                                src={b.url}
+                                alt={label}
+                                referrerPolicy="no-referrer"
+                                className="w-full h-16 object-cover"
+                              />
+                              <div className="p-1.5 bg-neutral-50 dark:bg-[#0B0E14]">
+                                <p className="text-[11px] text-neutral-800 dark:text-neutral-200 truncate">
+                                  {label}
+                                </p>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1">
+                          {t.studio.visualPromptLabel}
+                        </label>
+                        <input
+                          type="text"
+                          value={activeScene.visualPrompt}
+                          maxLength={800}
+                          onChange={(e) =>
+                            updateSceneAt(activeSceneIndex, { visualPrompt: e.target.value })
+                          }
+                          className="w-full px-3 py-2 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-white/10 rounded-lg text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-[#E5A93C]"
+                        />
+                      </div>
                     </div>
-                  )}
-                </section>
-              )}
 
-              <MonetizationPanel
-                project={project}
-                scenes={scenes}
-                watermark={activeWatermark}
-                onUpdateProject={updateProject}
-              />
+                    {activeScene.localAudioDataUrl && (
+                      <div className="pt-2 border-t border-neutral-200 dark:border-white/8 flex items-center gap-3">
+                        <span className="text-xs text-neutral-500 dark:text-neutral-400 shrink-0">
+                          {t.studio.sceneAudioLabel}
+                        </span>
+                        <audio controls src={activeScene.localAudioDataUrl} className="h-8 w-full" />
+                      </div>
+                    )}
+                  </section>
+                )}
+
+                <MonetizationPanel
+                  project={project}
+                  scenes={scenes}
+                  watermark={activeWatermark}
+                  onUpdateProject={updateProject}
+                />
+              </div>
             </div>
-          </div>
           </>
         )}
 
@@ -1550,9 +1647,9 @@ function StudioApp() {
             isAuthenticated={Boolean(user)}
             onSelectProject={handleOpenCloudProject}
             onCreateNewProject={() => {
-              const fresh = createInitialProject(user?.uid || 'local');
+              const fresh = createInitialProject(user?.uid || 'local', uiLang);
               setProject(fresh);
-              setScenes(createInitialScenes(fresh.id, user?.uid || 'local'));
+              setScenes(createInitialScenes(fresh.id, user?.uid || 'local', uiLang));
               setActiveSceneIndex(0);
               setActiveTab('studio');
             }}
@@ -1598,7 +1695,7 @@ function StudioApp() {
             onImportScriptText={(title, scriptText) => {
               updateProject({
                 title: title.slice(0, 140),
-                topic: `Adaptasi cerita dari dokumen: ${title}`,
+                topic: formatMsg(t.messages.docAdaptedTopic, { title }),
               });
               setImportedScript(scriptText);
               setActiveTab('studio');
@@ -1619,9 +1716,9 @@ function StudioApp() {
       </main>
 
       {/* Quiet Footer */}
-      <footer className="border-t border-white/8 py-4 px-6">
+      <footer className="border-t border-neutral-200 dark:border-white/8 py-4 px-6">
         <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-4 text-xs text-neutral-500">
-          <span>KisahStudio · Studio Storytelling YouTube 16:9 & 9:16</span>
+          <span>{t.footer.tagline}</span>
           {user && (
             <div className="flex items-center gap-4">
               <span>{user.email}</span>
@@ -1629,11 +1726,11 @@ function StudioApp() {
                 type="button"
                 onClick={async () => {
                   await googleSignOut();
-                  setBanner({ type: 'ok', text: 'Anda telah keluar dari akun Google.' });
+                  setBanner({ type: 'ok', text: t.footer.signedOut });
                 }}
-                className="text-neutral-400 hover:text-white transition-colors"
+                className="text-neutral-600 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white transition-colors"
               >
-                Keluar
+                {t.common.signOut}
               </button>
             </div>
           )}
@@ -1648,7 +1745,9 @@ function StudioApp() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <StudioApp />
+      <AppPreferencesProvider>
+        <StudioApp />
+      </AppPreferencesProvider>
     </ErrorBoundary>
   );
 }

@@ -1,5 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Loader2, Lock, Plus, ShieldCheck, Trash2, UserCheck, UserX } from 'lucide-react';
+import {
+  CheckCircle2,
+  Loader2,
+  Lock,
+  Plus,
+  ShieldCheck,
+  Trash2,
+  UserCheck,
+  UserX,
+} from 'lucide-react';
 import { User } from 'firebase/auth';
 import { AccessStatusInfo, AllowedUserEntry } from '../types/studio';
 import {
@@ -8,6 +17,7 @@ import {
   removeAllowedUser,
   upsertAllowedUser,
 } from '../lib/firebase';
+import { formatMsg, useAppPreferences } from '../contexts/AppPreferencesContext';
 
 interface AccessControlPanelProps {
   user: User | null;
@@ -20,6 +30,7 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
   accessStatus,
   onRefreshAccess,
 }) => {
+  const { t } = useAppPreferences();
   const [entries, setEntries] = useState<AllowedUserEntry[]>([]);
   const [loadingList, setLoadingList] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -38,7 +49,7 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
     } catch (err) {
       setFeedback({
         type: 'err',
-        text: err instanceof Error ? err.message : 'Gagal memuat daftar izin pengguna.',
+        text: err instanceof Error ? err.message : t.access.messages.loadErr,
       });
     } finally {
       setLoadingList(false);
@@ -61,21 +72,29 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
 
     const normalized = emailInput.trim().toLowerCase();
     if (!isValidEmailAddress(normalized)) {
-      setFeedback({ type: 'err', text: 'Masukkan alamat email Google yang valid (contoh: nama@gmail.com).' });
+      setFeedback({ type: 'err', text: t.access.messages.invalidEmail });
       return;
     }
 
     setSaving(true);
     try {
-      await upsertAllowedUser(user.uid, normalized, noteInput || 'Pengguna Terdaftar', true);
+      await upsertAllowedUser(
+        user.uid,
+        normalized,
+        noteInput || t.access.messages.defaultNote,
+        true,
+      );
       setEmailInput('');
       setNoteInput('');
-      setFeedback({ type: 'ok', text: `Email ${normalized} berhasil ditambahkan ke daftar izin AI.` });
+      setFeedback({
+        type: 'ok',
+        text: formatMsg(t.access.messages.addedOk, { email: normalized }),
+      });
       await loadAllowlist();
     } catch (err) {
       setFeedback({
         type: 'err',
-        text: err instanceof Error ? err.message : 'Gagal menambahkan email ke daftar izin.',
+        text: err instanceof Error ? err.message : t.access.messages.addErr,
       });
     } finally {
       setSaving(false);
@@ -95,7 +114,7 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
     } catch (err) {
       setFeedback({
         type: 'err',
-        text: err instanceof Error ? err.message : 'Gagal mengubah status akses.',
+        text: err instanceof Error ? err.message : t.access.messages.toggleErr,
       });
     }
   };
@@ -106,11 +125,14 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
     try {
       await removeAllowedUser(email);
       setEntries((prev) => prev.filter((item) => item.email !== email));
-      setFeedback({ type: 'ok', text: `Akses untuk ${email} telah dicabut.` });
+      setFeedback({
+        type: 'ok',
+        text: formatMsg(t.access.messages.removedOk, { email }),
+      });
     } catch (err) {
       setFeedback({
         type: 'err',
-        text: err instanceof Error ? err.message : 'Gagal menghapus email dari daftar izin.',
+        text: err instanceof Error ? err.message : t.access.messages.removeErr,
       });
     }
   };
@@ -118,22 +140,20 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
   if (!user) return null;
 
   return (
-    <section className="bg-[#141821] border border-white/8 rounded-xl p-6 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/8 pb-3">
+    <section className="bg-white dark:bg-[#141821] border border-neutral-200 dark:border-white/8 rounded-xl p-6 space-y-4 shadow-xs dark:shadow-none">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 dark:border-white/8 pb-3">
         <div className="flex items-center gap-2.5">
           {isOwner ? (
-            <ShieldCheck className="w-5 h-5 text-[#E5A93C]" />
+            <ShieldCheck className="w-5 h-5 text-amber-600 dark:text-[#E5A93C]" />
           ) : (
-            <Lock className="w-5 h-5 text-neutral-400" />
+            <Lock className="w-5 h-5 text-neutral-500 dark:text-neutral-400" />
           )}
           <div>
-            <h3 className="text-base font-semibold text-white">
-              Kontrol Akses AI & Perlindungan Kuota
+            <h3 className="text-base font-semibold text-neutral-900 dark:text-white">
+              {t.access.title}
             </h3>
-            <p className="text-xs text-neutral-400">
-              {isOwner
-                ? 'Hanya email Google yang Anda izinkan di bawah ini yang dapat memakai Gemini AI.'
-                : 'Status izin penggunaan fitur Gemini AI pada akun Google Anda.'}
+            <p className="text-xs text-neutral-500 dark:text-neutral-400">
+              {isOwner ? t.access.ownerSubtitle : t.access.memberSubtitle}
             </p>
           </div>
         </div>
@@ -141,9 +161,9 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
         <button
           type="button"
           onClick={onRefreshAccess}
-          className="px-3 py-1.5 text-xs border border-white/15 rounded-lg text-neutral-300 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
+          className="px-3 py-1.5 text-xs border border-neutral-300 text-neutral-700 hover:text-neutral-950 hover:bg-neutral-100 dark:border-white/15 rounded-lg dark:text-neutral-300 dark:hover:text-white dark:hover:bg-white/5 transition-colors cursor-pointer"
         >
-          Periksa Ulang Status
+          {t.access.recheck}
         </button>
       </div>
 
@@ -151,8 +171,8 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
       <div
         className={`flex items-center gap-2.5 px-4 py-3 rounded-lg border text-xs ${
           accessStatus?.authorized
-            ? 'bg-emerald-950/30 border-emerald-500/25 text-emerald-300'
-            : 'bg-amber-950/30 border-amber-500/25 text-amber-300'
+            ? 'bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/30 dark:border-emerald-500/25 dark:text-emerald-300'
+            : 'bg-amber-50 border-amber-200 text-amber-800 dark:bg-amber-950/30 dark:border-amber-500/25 dark:text-amber-300'
         }`}
       >
         {accessStatus?.authorized ? (
@@ -162,11 +182,11 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
         )}
         <span>
           {accessStatus?.isOwner
-            ? `Masuk sebagai Pemilik Studio (${user.email}). Akses penuh & batas 300 permintaan AI/jam.`
+            ? formatMsg(t.access.ownerStatus, { email: user.email || '' })
             : accessStatus?.authorized
-              ? `Akun Anda (${user.email}) terdaftar dalam daftar izin pemilik (batas 60 permintaan AI/jam).`
+              ? formatMsg(t.access.authorizedStatus, { email: user.email || '' })
               : accessStatus?.reason ||
-                `Akun ${user.email} belum terdaftar dalam daftar izin pemilik aplikasi.`}
+                formatMsg(t.access.unauthorizedStatus, { email: user.email || '' })}
         </span>
       </div>
 
@@ -177,8 +197,8 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
             <div
               className={`rounded-lg px-3.5 py-2.5 text-xs border ${
                 feedback.type === 'ok'
-                  ? 'bg-emerald-950/35 border-emerald-500/30 text-emerald-300'
-                  : 'bg-red-950/35 border-red-500/30 text-red-300'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/35 dark:border-emerald-500/30 dark:text-emerald-300'
+                  : 'bg-red-50 border-red-200 text-red-700 dark:bg-red-950/35 dark:border-red-500/30 dark:text-red-300'
               }`}
             >
               {feedback.text}
@@ -191,16 +211,16 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
               required
               value={emailInput}
               onChange={(e) => setEmailInput(e.target.value)}
-              placeholder="Email Google pengguna (misal: teman@gmail.com)"
-              className="md:col-span-5 px-3 py-2 text-xs bg-[#0B0E14] border border-white/10 rounded-lg text-white focus:outline-none focus:border-[#E5A93C]"
+              placeholder={t.access.emailPlaceholder}
+              className="md:col-span-5 px-3 py-2 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-white/10 rounded-lg text-neutral-900 dark:text-white focus:outline-none focus:border-[#E5A93C]"
             />
             <input
               type="text"
               value={noteInput}
               maxLength={100}
               onChange={(e) => setNoteInput(e.target.value)}
-              placeholder="Catatan peran (opsional, misal: Editor Tim)"
-              className="md:col-span-4 px-3 py-2 text-xs bg-[#0B0E14] border border-white/10 rounded-lg text-white focus:outline-none focus:border-[#E5A93C]"
+              placeholder={t.access.notePlaceholder}
+              className="md:col-span-4 px-3 py-2 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-white/10 rounded-lg text-neutral-900 dark:text-white focus:outline-none focus:border-[#E5A93C]"
             />
             <button
               type="submit"
@@ -212,25 +232,23 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
               ) : (
                 <Plus className="w-3.5 h-3.5" />
               )}
-              <span>Izinkan Email</span>
+              <span>{t.access.allowEmailBtn}</span>
             </button>
           </form>
 
-          <div className="border border-white/8 rounded-lg bg-[#0B0E14] divide-y divide-white/8">
-            <div className="px-3.5 py-2 flex items-center justify-between text-[11px] text-neutral-400">
-              <span>Daftar Email yang Diizinkan ({entries.length})</span>
-              <span>Rate limit non-pemilik: 60 req/jam</span>
+          <div className="border border-neutral-200 dark:border-white/8 rounded-lg bg-neutral-50 dark:bg-[#0B0E14] divide-y divide-neutral-200 dark:divide-white/8">
+            <div className="px-3.5 py-2 flex items-center justify-between text-[11px] text-neutral-500 dark:text-neutral-400">
+              <span>{formatMsg(t.access.listHeader, { count: entries.length })}</span>
+              <span>{t.access.rateLimitHint}</span>
             </div>
 
             {loadingList ? (
-              <div className="p-4 text-xs text-neutral-400 flex items-center gap-2">
+              <div className="p-4 text-xs text-neutral-500 dark:text-neutral-400 flex items-center gap-2">
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                <span>Memuat daftar izin...</span>
+                <span>{t.access.loadingList}</span>
               </div>
             ) : entries.length === 0 ? (
-              <div className="p-4 text-xs text-neutral-500">
-                Belum ada email tambahan. Saat ini hanya akun Anda sendiri yang dapat menggunakan Gemini AI.
-              </div>
+              <div className="p-4 text-xs text-neutral-500">{t.access.emptyList}</div>
             ) : (
               entries.map((entry) => (
                 <div
@@ -238,7 +256,9 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
                   className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
                 >
                   <div className="min-w-0">
-                    <p className="text-neutral-100 font-medium truncate">{entry.email}</p>
+                    <p className="text-neutral-900 dark:text-neutral-100 font-medium truncate">
+                      {entry.email}
+                    </p>
                     {entry.note && (
                       <p className="text-[11px] text-neutral-500 truncate">{entry.note}</p>
                     )}
@@ -249,18 +269,18 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
                       onClick={() => handleToggleActive(entry)}
                       className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium border transition-colors cursor-pointer ${
                         entry.active
-                          ? 'border-emerald-500/35 bg-emerald-950/30 text-emerald-300 hover:bg-emerald-950/50'
-                          : 'border-white/10 bg-white/5 text-neutral-400 hover:text-white'
+                          ? 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/35 dark:bg-emerald-950/30 dark:text-emerald-300 dark:hover:bg-emerald-950/50'
+                          : 'border-neutral-300 bg-neutral-100 text-neutral-600 hover:text-neutral-900 dark:border-white/10 dark:bg-white/5 dark:text-neutral-400 dark:hover:text-white'
                       }`}
                     >
                       <UserCheck className="w-3 h-3" />
-                      <span>{entry.active ? 'Aktif' : 'Dijeda'}</span>
+                      <span>{entry.active ? t.access.statusActive : t.access.statusPaused}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => handleRemove(entry.email)}
-                      className="p-1.5 text-neutral-400 hover:text-red-400 rounded-md transition-colors cursor-pointer"
-                      aria-label={`Hapus izin ${entry.email}`}
+                      className="p-1.5 text-neutral-500 hover:text-red-600 dark:text-neutral-400 dark:hover:text-red-400 rounded-md transition-colors cursor-pointer"
+                      aria-label={`${t.access.removeAria} ${entry.email}`}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

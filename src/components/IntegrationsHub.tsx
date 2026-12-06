@@ -38,8 +38,8 @@ import {
   generateChaptersText,
   generateSrtSubtitles,
 } from '../lib/videoRenderer';
-
 import { GoogleSignInMode } from '../lib/firebase';
+import { formatMsg, useAppPreferences } from '../contexts/AppPreferencesContext';
 
 interface IntegrationsHubProps {
   user: User | null;
@@ -78,6 +78,7 @@ export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
   onUpdateProject,
   onRequestConfirm,
 }) => {
+  const { t, uiLang } = useAppPreferences();
   const [driveFiles, setDriveFiles] = useState<DriveFileItem[]>([]);
   const [calendarEvents, setCalendarEvents] = useState<CalendarEventItem[]>([]);
   const [channelInfo, setChannelInfo] = useState<YouTubeChannelInfo | null>(null);
@@ -130,69 +131,62 @@ export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
           />
         )}
 
-        <div className="bg-[#141821] border border-white/8 rounded-xl p-8 space-y-5">
-          <h2 className="text-xl font-semibold text-white">
-            Hubungkan Google Workspace & YouTube
+        <div className="bg-white dark:bg-[#141821] border border-neutral-200 dark:border-white/8 rounded-xl p-8 space-y-5 shadow-xs dark:shadow-none">
+          <h2 className="text-xl font-semibold text-neutral-900 dark:text-white">
+            {t.integrations.connectTitle}
           </h2>
-        <p className="text-sm text-neutral-300 leading-relaxed">
-          Pilih tingkat izin untuk menghubungkan Google Drive, Docs, Sheets, Calendar, atau langsung sekaligus dengan upload draf ke YouTube Studio.
-        </p>
-
-        <div className="flex flex-wrap items-center gap-3">
-          {/* Official Google Sign-In Material Button for Workspace */}
-          <button
-            type="button"
-            onClick={() => onGoogleSignIn('workspace')}
-            className="inline-flex items-center gap-3 px-4 py-2.5 bg-white text-[#1F1F1F] hover:bg-neutral-100 rounded-lg font-medium text-sm transition-colors shadow-sm cursor-pointer"
-          >
-            <svg className="w-5 h-5" viewBox="0 0 48 48" aria-hidden="true">
-              <path
-                fill="#EA4335"
-                d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
-              />
-              <path
-                fill="#4285F4"
-                d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
-              />
-              <path
-                fill="#FBBC05"
-                d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
-              />
-              <path
-                fill="#34A853"
-                d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
-              />
-            </svg>
-            <span>Sign in with Google (Workspace)</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onGoogleSignIn('all')}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#E5A93C] text-[#0B0E14] hover:bg-[#F0B84E] rounded-lg font-semibold text-sm transition-colors cursor-pointer"
-          >
-            <Youtube className="w-4 h-4" />
-            <span>Hubungkan Workspace + YouTube</span>
-          </button>
-        </div>
-
-        <div className="rounded-lg border border-white/10 bg-[#0B0E14] p-4 space-y-2 text-xs text-neutral-300">
-          <p className="font-semibold text-[#E5A93C]">
-            Jika muncul &quot;Akses diblokir: Error Otorisasi&quot;:
+          <p className="text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
+            {t.integrations.connectDesc}
           </p>
-          <ul className="list-disc pl-4 space-y-1 text-neutral-400">
-            <li>
-              Buka Google Cloud Console (project <span className="font-mono text-neutral-200">copper-summer-wpthm</span>) &rarr; <strong className="text-neutral-200">OAuth consent screen &rarr; Audience</strong>, lalu tambahkan email Google Anda ke daftar <strong className="text-neutral-200">Test users</strong>.
-            </li>
-            <li>
-              Jika memakai mode YouTube, aktifkan <strong className="text-neutral-200">YouTube Data API v3</strong> dan pastikan semua API Workspace aktif di Google Cloud Console.
-            </li>
-            <li>
-              Di <strong className="text-neutral-200">Firebase Console &rarr; Authentication &rarr; Settings &rarr; Authorized domains</strong>, pastikan domain preview aplikasi ini terdaftar.
-            </li>
-          </ul>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => onGoogleSignIn('workspace')}
+              className="inline-flex items-center gap-3 px-4 py-2.5 bg-neutral-900 text-white hover:bg-neutral-800 dark:bg-white dark:text-[#1F1F1F] dark:hover:bg-neutral-100 rounded-lg font-medium text-sm transition-colors shadow-sm cursor-pointer"
+            >
+              <svg className="w-5 h-5" viewBox="0 0 48 48" aria-hidden="true">
+                <path
+                  fill="#EA4335"
+                  d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+                />
+                <path
+                  fill="#4285F4"
+                  d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+                />
+              </svg>
+              <span>{t.integrations.btnWorkspace}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onGoogleSignIn('all')}
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#E5A93C] text-[#0B0E14] hover:bg-[#F0B84E] rounded-lg font-semibold text-sm transition-colors cursor-pointer"
+            >
+              <Youtube className="w-4 h-4" />
+              <span>{t.integrations.btnWorkspaceYt}</span>
+            </button>
+          </div>
+
+          <div className="rounded-lg border border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-[#0B0E14] p-4 space-y-2 text-xs text-neutral-700 dark:text-neutral-300">
+            <p className="font-semibold text-amber-700 dark:text-[#E5A93C]">
+              {t.integrations.oauthHelpTitle}
+            </p>
+            <ul className="list-disc pl-4 space-y-1 text-neutral-600 dark:text-neutral-400">
+              <li>{t.integrations.oauthHelp1}</li>
+              <li>{t.integrations.oauthHelp2}</li>
+              <li>{t.integrations.oauthHelp3}</li>
+            </ul>
+          </div>
         </div>
-      </div>
       </div>
     );
   }
@@ -206,12 +200,12 @@ export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
       onImportScriptText(result.title, result.text);
       setFeedback({
         type: 'ok',
-        text: `Naskah "${result.title}" berhasil diimpor dari Google Docs ke editor Studio.`,
+        text: formatMsg(t.integrations.messages.docImported, { title: result.title }),
       });
     } catch (err) {
       setFeedback({
         type: 'err',
-        text: err instanceof Error ? err.message : 'Gagal mengimpor Google Docs.',
+        text: err instanceof Error ? err.message : t.integrations.messages.docErr,
       });
     } finally {
       setLoading('docs', false);
@@ -227,12 +221,16 @@ export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
       setSheetRows(result.rows);
       setFeedback({
         type: 'ok',
-        text: `Berhasil memuat ${result.rows.length} baris dari "${result.title}" (${result.sheetName}).`,
+        text: formatMsg(t.integrations.messages.sheetLoaded, {
+          count: result.rows.length,
+          title: result.title,
+          sheet: result.sheetName,
+        }),
       });
     } catch (err) {
       setFeedback({
         type: 'err',
-        text: err instanceof Error ? err.message : 'Gagal membaca Google Sheets.',
+        text: err instanceof Error ? err.message : t.integrations.messages.sheetErr,
       });
     } finally {
       setLoading('sheets', false);
@@ -243,15 +241,14 @@ export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
     const safeName = project.title.replace(/[^a-zA-Z0-9_-]/g, '_') || 'KisahStudio_Video';
     onRequestConfirm({
       open: true,
-      title: 'Simpan Paket Video ke Google Drive?',
-      description:
-        'Aplikasi akan merender video lengkap beserta file subtitle .srt dan thumbnail .png, lalu mengunggahnya ke Google Drive Anda.',
+      title: t.integrations.dialogs.driveTitle,
+      description: t.integrations.dialogs.driveDesc,
       details: [
-        `Proyek: ${project.title}`,
-        `Format: ${project.aspectRatio} (${scenes.length} adegan)`,
-        `File: ${safeName}.webm, ${safeName}.srt, ${safeName}_thumb.png`,
+        `${project.title}`,
+        `${project.aspectRatio} (${scenes.length} ${t.canvas.scenesUnit})`,
+        `${safeName}.webm, ${safeName}.srt, ${safeName}_thumb.png`,
       ],
-      confirmLabel: 'Render & Simpan ke Drive',
+      confirmLabel: t.integrations.dialogs.driveConfirm,
       onConfirm: async () => {
         const rendered = await exportStoryVideo({
           scenes,
@@ -282,7 +279,7 @@ export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
         onUpdateProject({ driveVideoFileId: videoFile.id, status: 'exported' });
         setFeedback({
           type: 'ok',
-          text: `Video dan aset pendukung "${videoFile.name}" berhasil disimpan ke Google Drive.`,
+          text: formatMsg(t.integrations.messages.driveSaved, { name: videoFile.name }),
         });
         await loadWorkspaceOverview();
       },
@@ -293,16 +290,19 @@ export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
     const fullDesc = `${project.seoDescription}\n\nChapters:\n${generateChaptersText(scenes)}`;
     onRequestConfirm({
       open: true,
-      title: 'Unggah Video ke Channel YouTube?',
-      description:
-        'Video akan dirender dan diunggah ke channel YouTube Anda dengan status privasi terpilih sehingga Anda tetap dapat memeriksanya di YouTube Studio sebelum dipublikasikan.',
+      title: t.integrations.dialogs.ytTitle,
+      description: t.integrations.dialogs.ytDesc,
       details: [
-        `Channel: ${channelInfo?.title || 'Channel Google Anda'}`,
-        `Judul: ${(project.seoTitle || project.title).slice(0, 100)}`,
-        `Privasi Awal: ${privacyStatus === 'private' ? 'Private (Draf)' : 'Unlisted'}`,
-        `Label Konten Sintetis: ${project.monetizationSyntheticDisclosure ? 'Aktif' : 'Nonaktif'}`,
+        `Channel: ${channelInfo?.title || 'YouTube Channel'}`,
+        `${(project.seoTitle || project.title).slice(0, 100)}`,
+        `${privacyStatus === 'private' ? t.integrations.privacyPrivate : t.integrations.privacyUnlisted}`,
+        `${t.monetization.syntheticCheckLabel}: ${
+          project.monetizationSyntheticDisclosure
+            ? t.integrations.dialogs.activeLabel
+            : t.integrations.dialogs.inactiveLabel
+        }`,
       ],
-      confirmLabel: 'Render & Upload ke YouTube',
+      confirmLabel: t.integrations.dialogs.ytConfirm,
       onConfirm: async () => {
         const rendered = await exportStoryVideo({
           scenes,
@@ -325,7 +325,10 @@ export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
         onUpdateProject({ youtubeVideoId: uploaded.id, status: 'exported' });
         setFeedback({
           type: 'ok',
-          text: `Video berhasil diunggah sebagai ${privacyStatus} ke YouTube (ID: ${uploaded.id}).`,
+          text: formatMsg(t.integrations.messages.ytUploaded, {
+            privacy: privacyStatus,
+            id: uploaded.id,
+          }),
         });
       },
     });
@@ -333,26 +336,26 @@ export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
 
   const handleScheduleCalendar = () => {
     const iso = new Date(releaseDate).toISOString();
+    const locale = uiLang === 'en' ? 'en-US' : 'id-ID';
     onRequestConfirm({
       open: true,
-      title: 'Buat Jadwal Rilis di Google Calendar?',
-      description:
-        'Acara pengingat jadwal publikasi episode YouTube akan ditambahkan ke Google Calendar utama Anda.',
+      title: t.integrations.dialogs.calTitle,
+      description: t.integrations.dialogs.calDesc,
       details: [
-        `Judul Acara: [YouTube Release] ${project.title}`,
-        `Waktu: ${new Date(releaseDate).toLocaleString('id-ID')}`,
+        `[YouTube Release] ${project.title}`,
+        `${new Date(releaseDate).toLocaleString(locale)}`,
       ],
-      confirmLabel: 'Tambahkan ke Calendar',
+      confirmLabel: t.integrations.dialogs.calConfirm,
       onConfirm: async () => {
         const evt = await createReleaseCalendarEvent(accessToken, {
           title: project.title,
-          description: `Jadwal rilis video storytelling YouTube (${project.aspectRatio}).\nJudul SEO: ${project.seoTitle}`,
+          description: `YouTube storytelling release (${project.aspectRatio}).\nSEO Title: ${project.seoTitle}`,
           startIso: iso,
         });
         onUpdateProject({ calendarEventId: evt.id });
         setFeedback({
           type: 'ok',
-          text: `Jadwal rilis "${evt.summary}" telah ditambahkan ke Google Calendar.`,
+          text: formatMsg(t.integrations.messages.calAdded, { summary: evt.summary }),
         });
         await loadWorkspaceOverview();
       },
@@ -371,8 +374,8 @@ export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
         <div
           className={`rounded-xl px-4 py-3 text-xs border ${
             feedback.type === 'ok'
-              ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-300'
-              : 'bg-red-950/40 border-red-500/30 text-red-300'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/40 dark:border-emerald-500/30 dark:text-emerald-300'
+              : 'bg-red-50 border-red-200 text-red-700 dark:bg-red-950/40 dark:border-red-500/30 dark:text-red-300'
           }`}
         >
           {feedback.text}
@@ -381,16 +384,18 @@ export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* YouTube Studio Direct Upload */}
-        <section className="bg-[#141821] border border-white/8 rounded-xl p-6 space-y-4">
-          <div className="flex items-center justify-between gap-3 border-b border-white/8 pb-3">
+        <section className="bg-white dark:bg-[#141821] border border-neutral-200 dark:border-white/8 rounded-xl p-6 space-y-4 shadow-xs dark:shadow-none">
+          <div className="flex items-center justify-between gap-3 border-b border-neutral-200 dark:border-white/8 pb-3">
             <div className="flex items-center gap-2.5">
               <Youtube className="w-5 h-5 text-red-500" />
               <div>
-                <h3 className="text-base font-semibold text-white">YouTube Channel & Upload</h3>
-                <p className="text-xs text-neutral-400">
+                <h3 className="text-base font-semibold text-neutral-900 dark:text-white">
+                  {t.integrations.ytTitle}
+                </h3>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400">
                   {channelInfo
                     ? `${channelInfo.title} ${channelInfo.customUrl ? `· ${channelInfo.customUrl}` : ''}`
-                    : 'Siap mengunggah draf video beserta metadata SEO'}
+                    : t.integrations.ytReadyDesc}
                 </p>
               </div>
             </div>
@@ -399,9 +404,9 @@ export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
                 href={`https://studio.youtube.com/video/${project.youtubeVideoId}/edit`}
                 target="_blank"
                 rel="noreferrer"
-                className="flex items-center gap-1 text-xs text-[#E5A93C] hover:underline"
+                className="flex items-center gap-1 text-xs text-amber-700 dark:text-[#E5A93C] hover:underline"
               >
-                <span>Buka Studio</span>
+                <span>{t.integrations.openYtStudio}</span>
                 <ExternalLink className="w-3 h-3" />
               </a>
             )}
@@ -409,16 +414,16 @@ export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-neutral-300 mb-1">
-                Status Privasi Awal
+              <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
+                {t.integrations.privacyLabel}
               </label>
               <select
                 value={privacyStatus}
                 onChange={(e) => setPrivacyStatus(e.target.value as 'private' | 'unlisted')}
-                className="w-full px-3 py-2 text-xs bg-[#0B0E14] border border-white/10 rounded-lg text-white"
+                className="w-full px-3 py-2 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-white/10 rounded-lg text-neutral-900 dark:text-white"
               >
-                <option value="private">Private (Draf Aman)</option>
-                <option value="unlisted">Unlisted (Tinjau Tim)</option>
+                <option value="private">{t.integrations.privacyPrivate}</option>
+                <option value="unlisted">{t.integrations.privacyUnlisted}</option>
               </select>
             </div>
             <div className="flex items-end">
@@ -426,10 +431,10 @@ export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
                 <button
                   type="button"
                   onClick={() => onGoogleSignIn('youtube')}
-                  className="w-full flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold bg-red-600/20 border border-red-500/40 text-red-200 hover:bg-red-600/30 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                  className="w-full flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold bg-red-50 border border-red-300 text-red-700 hover:bg-red-100 dark:bg-red-600/20 dark:border-red-500/40 dark:text-red-200 dark:hover:bg-red-600/30 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                 >
-                  <Youtube className="w-3.5 h-3.5 text-red-400" />
-                  <span>Berikan Izin YouTube</span>
+                  <Youtube className="w-3.5 h-3.5 text-red-500 dark:text-red-400" />
+                  <span>{t.integrations.grantYtBtn}</span>
                 </button>
               ) : (
                 <button
@@ -439,7 +444,7 @@ export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
                   className="w-full flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold bg-[#E5A93C] text-[#0B0E14] hover:bg-[#F0B84E] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap"
                 >
                   <UploadCloud className="w-3.5 h-3.5" />
-                  <span>Upload Draf ke YouTube</span>
+                  <span>{t.integrations.uploadYtBtn}</span>
                 </button>
               )}
             </div>
@@ -447,22 +452,24 @@ export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
         </section>
 
         {/* Google Drive Export & Asset Import */}
-        <section className="bg-[#141821] border border-white/8 rounded-xl p-6 space-y-4">
-          <div className="flex items-center justify-between gap-3 border-b border-white/8 pb-3">
+        <section className="bg-white dark:bg-[#141821] border border-neutral-200 dark:border-white/8 rounded-xl p-6 space-y-4 shadow-xs dark:shadow-none">
+          <div className="flex items-center justify-between gap-3 border-b border-neutral-200 dark:border-white/8 pb-3">
             <div className="flex items-center gap-2.5">
-              <FolderOpen className="w-5 h-5 text-[#E5A93C]" />
+              <FolderOpen className="w-5 h-5 text-amber-600 dark:text-[#E5A93C]" />
               <div>
-                <h3 className="text-base font-semibold text-white">Google Drive</h3>
-                <p className="text-xs text-neutral-400">
-                  Simpan video hasil render, subtitle .srt, thumbnail, atau ambil gambar aset.
+                <h3 className="text-base font-semibold text-neutral-900 dark:text-white">
+                  {t.integrations.driveTitle}
+                </h3>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                  {t.integrations.driveDesc}
                 </p>
               </div>
             </div>
             <button
               type="button"
               onClick={loadWorkspaceOverview}
-              className="p-2 text-neutral-400 hover:text-white rounded-lg"
-              aria-label="Muat ulang file Drive"
+              className="p-2 text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white rounded-lg"
+              aria-label={t.integrations.refreshDriveAria}
             >
               <RefreshCw className={`w-4 h-4 ${loadingMap.overview ? 'animate-spin' : ''}`} />
             </button>
@@ -472,14 +479,14 @@ export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
             type="button"
             onClick={handleSaveBundleToDrive}
             disabled={scenes.length === 0}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold bg-white text-[#0B0E14] hover:bg-neutral-200 disabled:opacity-50 rounded-lg transition-colors"
+            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold bg-neutral-900 text-white hover:bg-neutral-800 dark:bg-white dark:text-[#0B0E14] dark:hover:bg-neutral-200 disabled:opacity-50 rounded-lg transition-colors"
           >
             <UploadCloud className="w-4 h-4" />
-            <span>Simpan Paket Video (.webm + .srt + .png) ke Google Drive</span>
+            <span>{t.integrations.saveBundleDriveBtn}</span>
           </button>
 
           {driveFiles.length > 0 && (
-            <div className="max-h-40 overflow-y-auto divide-y divide-white/8 border border-white/8 rounded-lg bg-[#0B0E14]">
+            <div className="max-h-40 overflow-y-auto divide-y divide-neutral-200 dark:divide-white/8 border border-neutral-200 dark:border-white/8 rounded-lg bg-neutral-50 dark:bg-[#0B0E14]">
               {driveFiles.map((f) => {
                 const isImage = f.mimeType.startsWith('image/');
                 const isDoc = f.mimeType.includes('document');
@@ -489,7 +496,7 @@ export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
                     key={f.id}
                     className="px-3 py-2 flex items-center justify-between gap-2 text-xs"
                   >
-                    <span className="truncate text-neutral-200">{f.name}</span>
+                    <span className="truncate text-neutral-800 dark:text-neutral-200">{f.name}</span>
                     <div className="flex items-center gap-2 shrink-0">
                       {isImage && (
                         <button
@@ -499,30 +506,33 @@ export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
                             onApplyDriveImageToScene(activeSceneIndex, dataUrl);
                             setFeedback({
                               type: 'ok',
-                              text: `Gambar "${f.name}" diterapkan ke Adegan ${activeSceneIndex + 1}.`,
+                              text: formatMsg(t.integrations.messages.driveImgApplied, {
+                                name: f.name,
+                                scene: activeSceneIndex + 1,
+                              }),
                             });
                           }}
-                          className="text-[#E5A93C] hover:underline"
+                          className="text-amber-700 dark:text-[#E5A93C] hover:underline"
                         >
-                          Pakai di Adegan
+                          {t.integrations.useInScene}
                         </button>
                       )}
                       {isDoc && (
                         <button
                           type="button"
                           onClick={() => handleImportDoc(f.id)}
-                          className="text-[#E5A93C] hover:underline"
+                          className="text-amber-700 dark:text-[#E5A93C] hover:underline"
                         >
-                          Impor Naskah
+                          {t.integrations.importScript}
                         </button>
                       )}
                       {isSheet && (
                         <button
                           type="button"
                           onClick={() => handleLoadSheet(f.id)}
-                          className="text-[#E5A93C] hover:underline"
+                          className="text-amber-700 dark:text-[#E5A93C] hover:underline"
                         >
-                          Muat Topik
+                          {t.integrations.loadTopics}
                         </button>
                       )}
                     </div>
@@ -534,13 +544,15 @@ export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
         </section>
 
         {/* Google Docs Importer */}
-        <section className="bg-[#141821] border border-white/8 rounded-xl p-6 space-y-4">
-          <div className="flex items-center gap-2.5 border-b border-white/8 pb-3">
-            <FileText className="w-5 h-5 text-sky-400" />
+        <section className="bg-white dark:bg-[#141821] border border-neutral-200 dark:border-white/8 rounded-xl p-6 space-y-4 shadow-xs dark:shadow-none">
+          <div className="flex items-center gap-2.5 border-b border-neutral-200 dark:border-white/8 pb-3">
+            <FileText className="w-5 h-5 text-sky-500 dark:text-sky-400" />
             <div>
-              <h3 className="text-base font-semibold text-white">Impor Naskah dari Google Docs</h3>
-              <p className="text-xs text-neutral-400">
-                Tempel tautan atau ID Google Docs untuk diubah Gemini menjadi storyboard adegan.
+              <h3 className="text-base font-semibold text-neutral-900 dark:text-white">
+                {t.integrations.docsTitle}
+              </h3>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                {t.integrations.docsDesc}
               </p>
             </div>
           </div>
@@ -550,8 +562,8 @@ export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
               type="text"
               value={docInput}
               onChange={(e) => setDocInput(e.target.value)}
-              placeholder="https://docs.google.com/document/d/... atau Document ID"
-              className="flex-1 px-3 py-2 text-xs bg-[#0B0E14] border border-white/10 rounded-lg text-white focus:outline-none focus:border-[#E5A93C]"
+              placeholder={t.integrations.docsPlaceholder}
+              className="flex-1 px-3 py-2 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-white/10 rounded-lg text-neutral-900 dark:text-white focus:outline-none focus:border-[#E5A93C]"
             />
             <button
               type="button"
@@ -559,22 +571,22 @@ export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
               disabled={loadingMap.docs || !docInput.trim()}
               className="px-4 py-2 text-xs font-semibold bg-[#E5A93C] text-[#0B0E14] rounded-lg hover:bg-[#F0B84E] disabled:opacity-50 whitespace-nowrap"
             >
-              {loadingMap.docs ? 'Memuat...' : 'Impor Docs'}
+              {loadingMap.docs ? t.common.loading : t.integrations.importDocsBtn}
             </button>
           </div>
         </section>
 
         {/* Google Sheets Topic Calendar + Google Calendar */}
-        <section className="bg-[#141821] border border-white/8 rounded-xl p-6 space-y-5">
+        <section className="bg-white dark:bg-[#141821] border border-neutral-200 dark:border-white/8 rounded-xl p-6 space-y-5 shadow-xs dark:shadow-none">
           <div className="space-y-3">
-            <div className="flex items-center gap-2.5 border-b border-white/8 pb-3">
-              <FileSpreadsheet className="w-5 h-5 text-emerald-400" />
+            <div className="flex items-center gap-2.5 border-b border-neutral-200 dark:border-white/8 pb-3">
+              <FileSpreadsheet className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
               <div>
-                <h3 className="text-base font-semibold text-white">
-                  Antrean Topik Google Sheets & Google Calendar
+                <h3 className="text-base font-semibold text-neutral-900 dark:text-white">
+                  {t.integrations.sheetsCalTitle}
                 </h3>
-                <p className="text-xs text-neutral-400">
-                  Tarik daftar ide episode dari Sheets dan jadwalkan tanggal rilis ke Calendar.
+                <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                  {t.integrations.sheetsCalDesc}
                 </p>
               </div>
             </div>
@@ -584,35 +596,35 @@ export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
                 type="text"
                 value={sheetInput}
                 onChange={(e) => setSheetInput(e.target.value)}
-                placeholder="https://docs.google.com/spreadsheets/d/... atau Sheet ID"
-                className="flex-1 px-3 py-2 text-xs bg-[#0B0E14] border border-white/10 rounded-lg text-white focus:outline-none focus:border-[#E5A93C]"
+                placeholder={t.integrations.sheetsPlaceholder}
+                className="flex-1 px-3 py-2 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-white/10 rounded-lg text-neutral-900 dark:text-white focus:outline-none focus:border-[#E5A93C]"
               />
               <button
                 type="button"
                 onClick={() => handleLoadSheet(sheetInput)}
                 disabled={loadingMap.sheets || !sheetInput.trim()}
-                className="px-4 py-2 text-xs font-semibold border border-white/15 text-white rounded-lg hover:bg-white/5 disabled:opacity-50 whitespace-nowrap"
+                className="px-4 py-2 text-xs font-semibold border border-neutral-300 text-neutral-800 hover:bg-neutral-100 dark:border-white/15 dark:text-white rounded-lg dark:hover:bg-white/5 disabled:opacity-50 whitespace-nowrap"
               >
-                {loadingMap.sheets ? 'Memuat...' : 'Baca Sheets'}
+                {loadingMap.sheets ? t.common.loading : t.integrations.readSheetsBtn}
               </button>
             </div>
 
             {sheetRows.length > 0 && (
-              <div className="max-h-36 overflow-y-auto divide-y divide-white/8 border border-white/8 rounded-lg bg-[#0B0E14]">
+              <div className="max-h-36 overflow-y-auto divide-y divide-neutral-200 dark:divide-white/8 border border-neutral-200 dark:border-white/8 rounded-lg bg-neutral-50 dark:bg-[#0B0E14]">
                 {sheetRows.slice(1).map((row, idx) => (
                   <div
                     key={idx}
                     className="px-3 py-2 flex items-center justify-between gap-2 text-xs"
                   >
-                    <span className="truncate text-neutral-200">
-                      {row[0] || 'Topik Tanpa Judul'} {row[1] ? `· ${row[1]}` : ''}
+                    <span className="truncate text-neutral-800 dark:text-neutral-200">
+                      {row[0] || t.integrations.untitledTopic} {row[1] ? `· ${row[1]}` : ''}
                     </span>
                     <button
                       type="button"
                       onClick={() => onImportScriptText(row[0] || 'Episode Sheets', row.join(' — '))}
-                      className="text-[#E5A93C] hover:underline shrink-0"
+                      className="text-amber-700 dark:text-[#E5A93C] hover:underline shrink-0"
                     >
-                      Gunakan Topik
+                      {t.integrations.useTopic}
                     </button>
                   </div>
                 ))}
@@ -620,32 +632,34 @@ export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
             )}
           </div>
 
-          <div className="pt-3 border-t border-white/8 space-y-3">
-            <div className="flex items-center gap-2 text-xs font-medium text-neutral-200">
-              <Calendar className="w-4 h-4 text-[#E5A93C]" />
-              <span>Jadwalkan Rilis Episode ke Google Calendar</span>
+          <div className="pt-3 border-t border-neutral-200 dark:border-white/8 space-y-3">
+            <div className="flex items-center gap-2 text-xs font-medium text-neutral-800 dark:text-neutral-200">
+              <Calendar className="w-4 h-4 text-amber-600 dark:text-[#E5A93C]" />
+              <span>{t.integrations.scheduleTitle}</span>
             </div>
             <div className="flex flex-wrap gap-2">
               <input
                 type="datetime-local"
                 value={releaseDate}
                 onChange={(e) => setReleaseDate(e.target.value)}
-                className="flex-1 min-w-[200px] px-3 py-2 text-xs bg-[#0B0E14] border border-white/10 rounded-lg text-white font-mono"
+                className="flex-1 min-w-[200px] px-3 py-2 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-white/10 rounded-lg text-neutral-900 dark:text-white font-mono"
               />
               <button
                 type="button"
                 onClick={handleScheduleCalendar}
                 className="px-4 py-2 text-xs font-semibold bg-[#E5A93C] text-[#0B0E14] rounded-lg hover:bg-[#F0B84E] whitespace-nowrap"
               >
-                Jadwalkan Rilis
+                {t.integrations.scheduleBtn}
               </button>
             </div>
 
             {calendarEvents.length > 0 && (
-              <div className="text-xs text-neutral-400 space-y-1 pt-1">
+              <div className="text-xs text-neutral-500 dark:text-neutral-400 space-y-1 pt-1">
                 {calendarEvents.slice(0, 3).map((ev) => (
                   <div key={ev.id} className="flex items-center justify-between gap-2">
-                    <span className="truncate text-neutral-300">{ev.summary}</span>
+                    <span className="truncate text-neutral-700 dark:text-neutral-300">
+                      {ev.summary}
+                    </span>
                     <span className="font-mono tabular-nums text-[11px] shrink-0">
                       {(ev.start?.dateTime || ev.start?.date || '').slice(0, 10)}
                     </span>

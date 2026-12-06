@@ -42,6 +42,10 @@ Studio produksi video storytelling YouTube berbasis AI untuk membuat naskah mult
 - **Daftar Izin Email (Allowlist) Pemilik:** Hanya email pemilik studio atau email Google yang didaftarkan melalui panel **Kontrol Akses AI** di tab **Integrasi** (maupun variabel `ALLOWED_EMAILS`) yang dapat masuk ke studio dan menggunakan kuota AI.
 - **Rate Limiter Per Pengguna:** Pembatasan jumlah permintaan AI per jam untuk mencegah pemborosan kuota otomatis maupun penyalahgunaan.
 
+### 7. Antarmuka Dwi-Bahasa (ID / EN) & Mode Tema Tampilan
+- **Pilihan Bahasa Antarmuka:** Pengguna dapat beralih secara instan antara **Bahasa Indonesia (`ID`)** dan **English (`EN`)** langsung dari halaman login maupun bilah navigasi utama.
+- **Mode Tema Tampilan:** Mendukung mode **Terang (Light)**, **Gelap (Dark)**, dan **Ikuti Sistem (System)** dengan penyimpanan preferensi otomatis di browser (`localStorage`).
+
 ---
 
 ## Arsitektur & Teknologi
@@ -74,9 +78,12 @@ Studio produksi video storytelling YouTube berbasis AI untuk membuat naskah mult
     │   ├── IntegrationsHub.tsx  # Koneksi Google Workspace & YouTube
     │   ├── AccessControlPanel.tsx# Manajemen daftar izin email pengguna (Allowlist AI)
     │   ├── LoginGate.tsx        # Halaman login awal persisten & gerbang izin akses
+    │   ├── PreferencesControls.tsx# Pengalih bahasa antarmuka (ID/EN) & tema tampilan
     │   ├── ProjectsView.tsx     # Manajemen daftar proyek tersimpan
     │   ├── ConfirmActionModal.tsx
     │   └── ErrorBoundary.tsx
+    ├── contexts/
+    │   └── AppPreferencesContext.tsx # State bahasa UI, mode tema, & kamus terjemahan
     └── lib/
         ├── videoRenderer.ts     # Renderer Canvas 2D, efek atmosfer, kartu bab, & ekspor WebM
         ├── ambientAudio.ts      # Generator musik latar sintesis bebas hak cipta

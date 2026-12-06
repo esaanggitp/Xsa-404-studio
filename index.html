@@ -12,8 +12,25 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <script>
+      (function () {
+        try {
+          var mode = localStorage.getItem('kisahstudio_theme_mode') || 'dark';
+          var isDark =
+            mode === 'dark' ||
+            (mode === 'system' &&
+              window.matchMedia &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.classList.toggle('dark', isDark);
+          var lang = localStorage.getItem('kisahstudio_ui_lang');
+          if (lang === 'en' || lang === 'id') {
+            document.documentElement.lang = lang;
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
-  <body class="bg-[#0B0E14] text-[#F3F4F6] antialiased selection:bg-[#E5A93C]/30 selection:text-[#FDE68A]">
+  <body class="bg-[#F5F4F0] text-neutral-900 dark:bg-[#0B0E14] dark:text-[#F3F4F6] antialiased selection:bg-[#E5A93C]/30 selection:text-amber-950 dark:selection:text-[#FDE68A]">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

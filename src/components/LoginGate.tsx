@@ -3,6 +3,8 @@ import { Loader2, Lock, LogOut, RefreshCw, ShieldCheck } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { AccessStatusInfo } from '../types/studio';
 import { GoogleSignInMode } from '../lib/firebase';
+import { useAppPreferences } from '../contexts/AppPreferencesContext';
+import { PreferencesControls } from './PreferencesControls';
 
 interface LoginGateProps {
   authReady: boolean;
@@ -25,6 +27,7 @@ export const LoginGate: React.FC<LoginGateProps> = ({
   onRefreshAccess,
   onSignOut,
 }) => {
+  const { t } = useAppPreferences();
   const [signingIn, setSigningIn] = useState(false);
 
   const handleSignInClick = async () => {
@@ -37,11 +40,16 @@ export const LoginGate: React.FC<LoginGateProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#0B0E14] text-[#F3F4F6] relative flex items-center justify-center p-6 overflow-hidden">
+    <div className="min-h-screen bg-[#F5F4F0] text-neutral-900 dark:bg-[#0B0E14] dark:text-[#F3F4F6] relative flex items-center justify-center p-6 overflow-hidden transition-colors">
+      {/* Top-Right Language & Theme Switcher */}
+      <div className="absolute top-4 right-4 sm:top-6 sm:right-6 z-20">
+        <PreferencesControls />
+      </div>
+
       {/* Atmospheric Cinema Backdrop with deep scrim */}
       <div
         aria-hidden="true"
-        className="absolute inset-0 bg-cover bg-center opacity-20 scale-105"
+        className="absolute inset-0 bg-cover bg-center opacity-12 dark:opacity-20 scale-105"
         style={{
           backgroundImage:
             "url('/src/assets/images/theme_nusantara_kingdom_1796569529136.jpg')",
@@ -49,20 +57,20 @@ export const LoginGate: React.FC<LoginGateProps> = ({
       />
       <div
         aria-hidden="true"
-        className="absolute inset-0 bg-gradient-to-b from-[#0B0E14]/80 via-[#0B0E14]/90 to-[#0B0E14]"
+        className="absolute inset-0 bg-gradient-to-b from-[#F5F4F0]/80 via-[#F5F4F0]/92 to-[#F5F4F0] dark:from-[#0B0E14]/80 dark:via-[#0B0E14]/90 dark:to-[#0B0E14]"
       />
 
-      <div className="relative z-10 w-full max-w-md bg-[#141821] border border-white/10 rounded-xl p-8 space-y-6 shadow-2xl">
+      <div className="relative z-10 w-full max-w-md bg-white dark:bg-[#141821] border border-neutral-200 dark:border-white/10 rounded-xl p-8 space-y-6 shadow-xl dark:shadow-2xl">
         {/* Brand Wordmark */}
-        <div className="space-y-2 border-b border-white/8 pb-5">
-          <p className="text-xs font-medium tracking-wide text-[#E5A93C]">
-            Studio Storytelling YouTube
+        <div className="space-y-2 border-b border-neutral-200 dark:border-white/8 pb-5">
+          <p className="text-xs font-medium tracking-wide text-amber-700 dark:text-[#E5A93C]">
+            {t.loginGate.kicker}
           </p>
-          <h1 className="text-2xl font-bold tracking-tight text-white font-display">
+          <h1 className="text-2xl font-bold tracking-tight text-neutral-950 dark:text-white font-display">
             KisahStudio
           </h1>
-          <p className="text-xs text-neutral-400 leading-relaxed">
-            Produksi video storytelling sinematik 16:9 &amp; 9:16 lengkap dengan ilustrasi unik per adegan, sulih suara multi-bahasa, dan watermark channel.
+          <p className="text-xs text-neutral-600 dark:text-neutral-400 leading-relaxed">
+            {t.loginGate.subtitle}
           </p>
         </div>
 
@@ -70,8 +78,8 @@ export const LoginGate: React.FC<LoginGateProps> = ({
         {(!authReady || (user && checkingAccess)) && (
           <div className="py-8 flex flex-col items-center justify-center gap-3 text-center">
             <Loader2 className="w-6 h-6 text-[#E5A93C] animate-spin" />
-            <p className="text-xs text-neutral-300">
-              {!authReady ? 'Memulihkan sesi login tersimpan...' : 'Memverifikasi izin akses akun...'}
+            <p className="text-xs text-neutral-600 dark:text-neutral-300">
+              {!authReady ? t.loginGate.restoringSession : t.loginGate.verifyingAccess}
             </p>
           </div>
         )}
@@ -79,19 +87,19 @@ export const LoginGate: React.FC<LoginGateProps> = ({
         {/* First-time / Signed-out Login View */}
         {authReady && !user && (
           <div className="space-y-5">
-            <div className="space-y-2 text-xs text-neutral-300">
+            <div className="space-y-2 text-xs text-neutral-700 dark:text-neutral-300">
               <div className="flex items-start gap-2.5">
-                <ShieldCheck className="w-4 h-4 text-[#E5A93C] shrink-0 mt-0.5" />
-                <span>Masuk sekali dengan akun Google Anda—sesi akan tersimpan otomatis di browser.</span>
+                <ShieldCheck className="w-4 h-4 text-amber-600 dark:text-[#E5A93C] shrink-0 mt-0.5" />
+                <span>{t.loginGate.benefitSession}</span>
               </div>
               <div className="flex items-start gap-2.5">
-                <Lock className="w-4 h-4 text-neutral-400 shrink-0 mt-0.5" />
-                <span>Proyek cerita, preset watermark, dan akses AI terlindungi per akun terdaftar.</span>
+                <Lock className="w-4 h-4 text-neutral-500 dark:text-neutral-400 shrink-0 mt-0.5" />
+                <span>{t.loginGate.benefitProtection}</span>
               </div>
             </div>
 
             {errorBanner && (
-              <div className="rounded-lg border border-red-500/30 bg-red-950/35 px-3.5 py-2.5 text-xs text-red-300">
+              <div className="rounded-lg border border-red-200 bg-red-50 text-red-700 dark:border-red-500/30 dark:bg-red-950/35 px-3.5 py-2.5 text-xs dark:text-red-300">
                 {errorBanner}
               </div>
             )}
@@ -101,10 +109,10 @@ export const LoginGate: React.FC<LoginGateProps> = ({
               type="button"
               onClick={handleSignInClick}
               disabled={signingIn}
-              className="w-full flex items-center justify-center gap-3 px-4 py-3 bg-white text-[#1F1F1F] hover:bg-neutral-100 disabled:opacity-60 rounded-lg font-medium text-sm transition-colors shadow-sm cursor-pointer"
+              className="w-full flex items-center justify-center gap-3 px-4 py-3 bg-neutral-900 text-white hover:bg-neutral-800 dark:bg-white dark:text-[#1F1F1F] dark:hover:bg-neutral-100 disabled:opacity-60 rounded-lg font-medium text-sm transition-colors shadow-sm cursor-pointer"
             >
               {signingIn ? (
-                <Loader2 className="w-4 h-4 animate-spin text-neutral-700" />
+                <Loader2 className="w-4 h-4 animate-spin text-neutral-300 dark:text-neutral-700" />
               ) : (
                 <svg className="w-5 h-5" viewBox="0 0 48 48" aria-hidden="true">
                   <path
@@ -125,7 +133,7 @@ export const LoginGate: React.FC<LoginGateProps> = ({
                   />
                 </svg>
               )}
-              <span>{signingIn ? 'Menghubungkan...' : 'Masuk dengan Google'}</span>
+              <span>{signingIn ? t.loginGate.connecting : t.loginGate.signInButton}</span>
             </button>
           </div>
         )}
@@ -133,13 +141,15 @@ export const LoginGate: React.FC<LoginGateProps> = ({
         {/* Signed-in but Not in Owner Allowlist */}
         {authReady && user && !checkingAccess && !accessStatus?.authorized && (
           <div className="space-y-4">
-            <div className="rounded-lg border border-amber-500/30 bg-amber-950/25 p-4 space-y-2">
-              <div className="flex items-center gap-2 text-sm font-semibold text-amber-200">
-                <Lock className="w-4 h-4 text-[#E5A93C] shrink-0" />
-                <span>Menunggu Izin Pemilik</span>
+            <div className="rounded-lg border border-amber-300 bg-amber-50 dark:border-amber-500/30 dark:bg-amber-950/25 p-4 space-y-2">
+              <div className="flex items-center gap-2 text-sm font-semibold text-amber-900 dark:text-amber-200">
+                <Lock className="w-4 h-4 text-amber-600 dark:text-[#E5A93C] shrink-0" />
+                <span>{t.loginGate.awaitingTitle}</span>
               </div>
-              <p className="text-xs text-neutral-300 leading-relaxed">
-                Akun <span className="font-mono text-white">{user.email}</span> sudah masuk, namun belum terdaftar pada daftar izin akses aplikasi ini. Hubungi pemilik aplikasi untuk mengaktifkan akun Anda.
+              <p className="text-xs text-neutral-700 dark:text-neutral-300 leading-relaxed">
+                {t.loginGate.awaitingBodyPrefix}{' '}
+                <span className="font-mono text-neutral-950 dark:text-white">{user.email}</span>{' '}
+                {t.loginGate.awaitingBodySuffix}
               </p>
             </div>
 
@@ -150,15 +160,15 @@ export const LoginGate: React.FC<LoginGateProps> = ({
                 className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold bg-[#E5A93C] text-[#0B0E14] rounded-lg hover:bg-[#F0B84E] transition-colors cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
-                <span>Periksa Ulang Izin</span>
+                <span>{t.loginGate.recheckAccess}</span>
               </button>
               <button
                 type="button"
                 onClick={onSignOut}
-                className="flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-medium border border-white/15 text-neutral-200 rounded-lg hover:bg-white/5 transition-colors cursor-pointer"
+                className="flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-medium border border-neutral-300 text-neutral-700 hover:bg-neutral-100 dark:border-white/15 dark:text-neutral-200 rounded-lg dark:hover:bg-white/5 transition-colors cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
-                <span>Ganti Akun</span>
+                <span>{t.loginGate.switchAccount}</span>
               </button>
             </div>
           </div>

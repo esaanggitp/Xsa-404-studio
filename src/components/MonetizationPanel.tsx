@@ -6,6 +6,7 @@ import {
   generateChaptersText,
   generateSrtSubtitles,
 } from '../lib/videoRenderer';
+import { formatMsg, useAppPreferences } from '../contexts/AppPreferencesContext';
 
 interface MonetizationPanelProps {
   project: StoryProject;
@@ -20,6 +21,7 @@ export const MonetizationPanel: React.FC<MonetizationPanelProps> = ({
   watermark,
   onUpdateProject,
 }) => {
+  const { t } = useAppPreferences();
   const [copied, setCopied] = React.useState(false);
   const [thumbBusy, setThumbBusy] = React.useState(false);
 
@@ -67,45 +69,51 @@ export const MonetizationPanel: React.FC<MonetizationPanelProps> = ({
   };
 
   return (
-    <div className="bg-[#141821] border border-white/8 rounded-xl p-5 space-y-5">
-      <div className="flex items-start justify-between gap-3 border-b border-white/8 pb-4">
+    <div className="bg-white dark:bg-[#141821] border border-neutral-200 dark:border-white/8 rounded-xl p-5 space-y-5 shadow-xs dark:shadow-none">
+      <div className="flex items-start justify-between gap-3 border-b border-neutral-200 dark:border-white/8 pb-4">
         <div>
-          <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-[#E5A93C]" />
-            <span>Kesiapan Monetisasi YouTube & SEO</span>
+          <h3 className="text-sm font-semibold text-neutral-900 dark:text-white flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-amber-600 dark:text-[#E5A93C]" />
+            <span>{t.monetization.title}</span>
           </h3>
-          <p className="text-xs text-neutral-400 mt-1">
-            Pastikan konten storytelling memenuhi kebijakan orisinalitas dan transparansi YouTube Partner Program.
+          <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
+            {t.monetization.subtitle}
           </p>
         </div>
       </div>
 
       {/* Monetization Readiness Checklist */}
       <div className="space-y-2.5 text-xs">
-        <div className="flex items-start gap-2.5 text-neutral-200">
-          <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+        <div className="flex items-start gap-2.5 text-neutral-800 dark:text-neutral-200">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-500 shrink-0 mt-0.5" />
           <div>
-            <p className="font-medium">Visual & Audio Bebas Klaim Hak Cipta</p>
-            <p className="text-neutral-400">
-              Visual unik per adegan, musik latar sintesis orisinal, dan sulih suara Gemini ({readyAudioCount}/{scenes.length} adegan siap).
+            <p className="font-medium">{t.monetization.copyrightTitle}</p>
+            <p className="text-neutral-500 dark:text-neutral-400">
+              {formatMsg(t.monetization.copyrightDesc, {
+                ready: readyAudioCount,
+                total: scenes.length,
+              })}
             </p>
           </div>
         </div>
 
-        <div className="flex items-start gap-2.5 text-neutral-200">
+        <div className="flex items-start gap-2.5 text-neutral-800 dark:text-neutral-200">
           <CheckCircle2
             className={`w-4 h-4 shrink-0 mt-0.5 ${
               watermark.channelText || watermark.imageDataUrl
-                ? 'text-emerald-500'
+                ? 'text-emerald-600 dark:text-emerald-500'
                 : 'text-amber-500'
             }`}
           />
           <div>
-            <p className="font-medium">Identitas Watermark Channel Aktif</p>
-            <p className="text-neutral-400">
+            <p className="font-medium">{t.monetization.watermarkTitle}</p>
+            <p className="text-neutral-500 dark:text-neutral-400">
               {watermark.mode === 'image'
-                ? 'Logo gambar channel terpasang pada seluruh frame.'
-                : `Watermark teks "${watermark.channelText}" aktif (${watermark.position}).`}
+                ? t.monetization.watermarkImageActive
+                : formatMsg(t.monetization.watermarkTextActive, {
+                    text: watermark.channelText,
+                    pos: watermark.position,
+                  })}
             </p>
           </div>
         </div>
@@ -119,8 +127,8 @@ export const MonetizationPanel: React.FC<MonetizationPanelProps> = ({
             }
             className="mt-0.5 accent-[#E5A93C]"
           />
-          <span className="text-neutral-200 leading-relaxed">
-            Saya telah meninjau/menyunting naskah agar memiliki nilai edukasi dan komentar naratif orisinal (menghindari konten repetitif).
+          <span className="text-neutral-700 dark:text-neutral-200 leading-relaxed">
+            {t.monetization.originalityCheck}
           </span>
         </label>
 
@@ -133,52 +141,56 @@ export const MonetizationPanel: React.FC<MonetizationPanelProps> = ({
             }
             className="mt-0.5 accent-[#E5A93C]"
           />
-          <span className="text-neutral-200 leading-relaxed">
-            Tandai label <span className="text-white font-medium">Altered or synthetic content</span> saat publikasi di YouTube Studio jika visual/suara menampilkan rekonstruksi AI realistis.
+          <span className="text-neutral-700 dark:text-neutral-200 leading-relaxed">
+            {t.monetization.syntheticCheckPrefix}{' '}
+            <span className="text-neutral-950 dark:text-white font-medium">
+              {t.monetization.syntheticCheckLabel}
+            </span>{' '}
+            {t.monetization.syntheticCheckSuffix}
           </span>
         </label>
       </div>
 
       {/* YouTube Metadata Editor */}
-      <div className="space-y-3 pt-2 border-t border-white/8">
+      <div className="space-y-3 pt-2 border-t border-neutral-200 dark:border-white/8">
         <div>
-          <label className="block text-xs font-medium text-neutral-300 mb-1">
-            Judul SEO YouTube
+          <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
+            {t.monetization.seoTitleLabel}
           </label>
           <input
             type="text"
             value={project.seoTitle}
             maxLength={100}
             onChange={(e) => onUpdateProject({ seoTitle: e.target.value })}
-            className="w-full px-3 py-2 text-xs bg-[#0B0E14] border border-white/10 rounded-lg text-white focus:outline-none focus:border-[#E5A93C]"
+            className="w-full px-3 py-2 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-white/10 rounded-lg text-neutral-900 dark:text-white focus:outline-none focus:border-[#E5A93C]"
           />
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-neutral-300 mb-1">
-            Deskripsi & Babak Video (Chapters Otomatis)
+          <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
+            {t.monetization.seoDescLabel}
           </label>
           <textarea
             rows={3}
             value={project.seoDescription}
             maxLength={3000}
             onChange={(e) => onUpdateProject({ seoDescription: e.target.value })}
-            className="w-full px-3 py-2 text-xs bg-[#0B0E14] border border-white/10 rounded-lg text-white focus:outline-none focus:border-[#E5A93C]"
+            className="w-full px-3 py-2 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-white/10 rounded-lg text-neutral-900 dark:text-white focus:outline-none focus:border-[#E5A93C]"
           />
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-neutral-300 mb-1">
-            Chapters Timestamp
+          <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
+            {t.monetization.chaptersLabel}
           </label>
-          <pre className="text-[11px] font-mono tabular-nums text-neutral-300 bg-[#0B0E14] border border-white/10 rounded-lg p-2.5 whitespace-pre-wrap">
-            {chaptersText || '00:00 Pembuka'}
+          <pre className="text-[11px] font-mono tabular-nums text-neutral-700 dark:text-neutral-300 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-200 dark:border-white/10 rounded-lg p-2.5 whitespace-pre-wrap">
+            {chaptersText || t.monetization.chaptersFallback}
           </pre>
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-neutral-300 mb-1">
-            Tag SEO (pisahkan dengan koma)
+          <label className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
+            {t.monetization.seoTagsLabel}
           </label>
           <input
             type="text"
@@ -192,40 +204,44 @@ export const MonetizationPanel: React.FC<MonetizationPanelProps> = ({
                   .slice(0, 15),
               })
             }
-            className="w-full px-3 py-2 text-xs bg-[#0B0E14] border border-white/10 rounded-lg text-white focus:outline-none focus:border-[#E5A93C]"
+            className="w-full px-3 py-2 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-white/10 rounded-lg text-neutral-900 dark:text-white focus:outline-none focus:border-[#E5A93C]"
           />
         </div>
       </div>
 
       {/* Export Companion Assets */}
-      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/8">
+      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-neutral-200 dark:border-white/8">
         <button
           type="button"
           onClick={handleDownloadSrt}
           disabled={scenes.length === 0}
-          className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-white/10 text-neutral-200 hover:text-white rounded-lg transition-colors whitespace-nowrap"
+          className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-neutral-300 text-neutral-700 hover:text-neutral-950 dark:border-white/10 dark:text-neutral-200 dark:hover:text-white rounded-lg transition-colors whitespace-nowrap"
         >
           <FileText className="w-3.5 h-3.5" />
-          <span>Unduh Subtitle .SRT</span>
+          <span>{t.monetization.downloadSrt}</span>
         </button>
 
         <button
           type="button"
           onClick={handleDownloadThumbnail}
           disabled={scenes.length === 0 || thumbBusy}
-          className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-white/10 text-neutral-200 hover:text-white rounded-lg transition-colors whitespace-nowrap"
+          className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-neutral-300 text-neutral-700 hover:text-neutral-950 dark:border-white/10 dark:text-neutral-200 dark:hover:text-white rounded-lg transition-colors whitespace-nowrap"
         >
           <ImageIcon className="w-3.5 h-3.5" />
-          <span>{thumbBusy ? 'Membuat...' : 'Unduh Thumbnail .PNG'}</span>
+          <span>{thumbBusy ? t.monetization.creatingThumb : t.monetization.downloadThumb}</span>
         </button>
 
         <button
           type="button"
           onClick={handleCopyFullDescription}
-          className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-white/10 text-neutral-200 hover:text-white rounded-lg transition-colors whitespace-nowrap"
+          className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-neutral-300 text-neutral-700 hover:text-neutral-950 dark:border-white/10 dark:text-neutral-200 dark:hover:text-white rounded-lg transition-colors whitespace-nowrap"
         >
-          {copied ? <Download className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-          <span>{copied ? 'Disalin' : 'Salin Paket SEO'}</span>
+          {copied ? (
+            <Download className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+          ) : (
+            <Copy className="w-3.5 h-3.5" />
+          )}
+          <span>{copied ? t.monetization.copied : t.monetization.copySeo}</span>
         </button>
       </div>
     </div>

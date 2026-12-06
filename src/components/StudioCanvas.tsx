@@ -17,6 +17,7 @@ import {
   renderSceneFrame,
 } from '../lib/videoRenderer';
 import { startAmbientDrone } from '../lib/ambientAudio';
+import { useAppPreferences } from '../contexts/AppPreferencesContext';
 
 interface StudioCanvasProps {
   scenes: StoryScene[];
@@ -53,6 +54,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
   onExportVideo,
   exportProgress,
 }) => {
+  const { t } = useAppPreferences();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [showSafeZone, setShowSafeZone] = useState(false);
@@ -280,20 +282,22 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
   const totalDuration = scenes.reduce((sum, s) => sum + (s.durationSec || 6), 0);
 
   return (
-    <section className="flex flex-col bg-[#141821] border border-white/8 rounded-xl overflow-hidden">
+    <section className="flex flex-col bg-white dark:bg-[#141821] border border-neutral-200 dark:border-white/8 rounded-xl overflow-hidden shadow-xs dark:shadow-none">
       {/* Studio Monitor Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-white/8">
-        <div className="flex items-center gap-2 text-xs text-neutral-400 font-mono tabular-nums">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-neutral-200 dark:border-white/8">
+        <div className="flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400 font-mono tabular-nums">
           <span>{aspectRatio === '9:16' ? '1080×1920' : '1920×1080'}</span>
           <span aria-hidden="true">·</span>
-          <span>{scenes.length} Adegan</span>
+          <span>
+            {scenes.length} {t.canvas.scenesUnit}
+          </span>
           <span aria-hidden="true">·</span>
           <span>{formatTimecode(totalDuration)}</span>
         </div>
 
         <div className="flex items-center gap-2">
           {/* Aspect Ratio Segmented Control */}
-          <div className="flex items-center p-0.5 bg-[#0B0E14] border border-white/8 rounded-lg">
+          <div className="flex items-center p-0.5 bg-neutral-100 dark:bg-[#0B0E14] border border-neutral-200 dark:border-white/8 rounded-lg">
             <button
               type="button"
               onClick={() => {
@@ -303,10 +307,10 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
               className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                 aspectRatio === '16:9'
                   ? 'bg-[#E5A93C] text-[#0B0E14]'
-                  : 'text-neutral-300 hover:text-white'
+                  : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-300 dark:hover:text-white'
               }`}
             >
-              Landscape 16:9
+              {t.canvas.landscape}
             </button>
             <button
               type="button"
@@ -317,50 +321,50 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
               className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                 aspectRatio === '9:16'
                   ? 'bg-[#E5A93C] text-[#0B0E14]'
-                  : 'text-neutral-300 hover:text-white'
+                  : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-300 dark:hover:text-white'
               }`}
             >
-              Portrait 9:16
+              {t.canvas.portrait}
             </button>
           </div>
 
           <button
             type="button"
             onClick={onToggleSubtitles}
-            title="Aktifkan/nonaktifkan subtitle terbakar"
+            title={t.canvas.subtitleTitle}
             className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
               showSubtitles
-                ? 'border-[#E5A93C]/50 text-[#E5A93C] bg-[#E5A93C]/10'
-                : 'border-white/10 text-neutral-400 hover:text-white'
+                ? 'border-amber-500/60 text-amber-700 bg-amber-50 dark:border-[#E5A93C]/50 dark:text-[#E5A93C] dark:bg-[#E5A93C]/10'
+                : 'border-neutral-300 text-neutral-600 hover:text-neutral-900 dark:border-white/10 dark:text-neutral-400 dark:hover:text-white'
             }`}
           >
             <Subtitles className="w-3.5 h-3.5" />
-            <span>Subtitle</span>
+            <span>{t.canvas.subtitle}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setShowSafeZone((v) => !v)}
-            title="Tampilkan batas aman UI YouTube/Shorts"
+            title={t.canvas.safeZoneTitle}
             className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
               showSafeZone
-                ? 'border-[#E5A93C]/50 text-[#E5A93C] bg-[#E5A93C]/10'
-                : 'border-white/10 text-neutral-400 hover:text-white'
+                ? 'border-amber-500/60 text-amber-700 bg-amber-50 dark:border-[#E5A93C]/50 dark:text-[#E5A93C] dark:bg-[#E5A93C]/10'
+                : 'border-neutral-300 text-neutral-600 hover:text-neutral-900 dark:border-white/10 dark:text-neutral-400 dark:hover:text-white'
             }`}
           >
             {showSafeZone ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-            <span>Safe Zone</span>
+            <span>{t.canvas.safeZone}</span>
           </button>
         </div>
       </div>
 
       {/* Live Canvas Stage */}
-      <div className="relative flex items-center justify-center bg-[#07090E] p-4 min-h-[340px] lg:min-h-[430px]">
+      <div className="relative flex items-center justify-center bg-[#E7E5DE] dark:bg-[#07090E] p-4 min-h-[340px] lg:min-h-[430px]">
         <canvas
           ref={canvasRef}
           width={dims.width}
           height={dims.height}
-          className={`rounded-lg border border-white/10 shadow-2xl object-contain ${
+          className={`rounded-lg border border-neutral-300 dark:border-white/10 shadow-xl dark:shadow-2xl object-contain ${
             aspectRatio === '9:16' ? 'h-[400px] w-auto' : 'w-full max-w-[740px] aspect-video'
           }`}
         />
@@ -382,7 +386,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
       </div>
 
       {/* Transport & Timeline Controls */}
-      <div className="px-4 py-3 border-t border-white/8 space-y-3">
+      <div className="px-4 py-3 border-t border-neutral-200 dark:border-white/8 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <button
@@ -392,7 +396,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
               className="flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-[#E5A93C] text-[#0B0E14] rounded-lg hover:bg-[#F0B84E] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
             >
               {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-              <span>{isPlaying ? 'Jeda Pratinjau' : 'Putar Video'}</span>
+              <span>{isPlaying ? t.canvas.pausePreview : t.canvas.playVideo}</span>
             </button>
 
             <button
@@ -402,27 +406,27 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
                 onSelectScene(0);
                 setSceneProgress(0);
               }}
-              className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-neutral-300 hover:text-white border border-white/10 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-neutral-700 hover:text-neutral-950 border-neutral-300 dark:text-neutral-300 dark:hover:text-white border dark:border-white/10 rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span>Awal</span>
+              <span>{t.canvas.startOver}</span>
             </button>
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="hidden sm:flex items-center gap-1.5 text-xs text-neutral-400">
-              <Shield className="w-3.5 h-3.5 text-emerald-500" />
-              <span>Watermark & audio siap monetisasi</span>
+            <div className="hidden sm:flex items-center gap-1.5 text-xs text-neutral-500 dark:text-neutral-400">
+              <Shield className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-500" />
+              <span>{t.canvas.monetizationReady}</span>
             </div>
 
             <button
               type="button"
               onClick={onExportVideo}
               disabled={scenes.length === 0 || exportProgress.active}
-              className="flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-white text-[#0B0E14] rounded-lg hover:bg-neutral-200 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+              className="flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-neutral-900 text-white hover:bg-neutral-800 dark:bg-white dark:text-[#0B0E14] dark:hover:bg-neutral-200 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Render & Ekspor Video</span>
+              <span>{t.canvas.exportVideo}</span>
             </button>
           </div>
         </div>
@@ -442,11 +446,11 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
                 }}
                 className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-left transition-colors shrink-0 ${
                   active
-                    ? 'border-[#E5A93C] bg-[#E5A93C]/10 text-white'
-                    : 'border-white/8 bg-[#0B0E14] text-neutral-400 hover:text-neutral-200'
+                    ? 'border-[#E5A93C] bg-[#E5A93C]/12 text-neutral-950 dark:bg-[#E5A93C]/10 dark:text-white'
+                    : 'border-neutral-200 bg-neutral-50 text-neutral-600 hover:text-neutral-950 dark:border-white/8 dark:bg-[#0B0E14] dark:text-neutral-400 dark:hover:text-neutral-200'
                 }`}
               >
-                <span className="text-[11px] font-mono tabular-nums text-[#E5A93C]">
+                <span className="text-[11px] font-mono tabular-nums text-amber-700 dark:text-[#E5A93C]">
                   {String(idx + 1).padStart(2, '0')}
                 </span>
                 <span className="text-xs font-medium max-w-[140px] truncate">
