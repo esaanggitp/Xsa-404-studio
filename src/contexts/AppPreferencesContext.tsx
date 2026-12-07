@@ -11,6 +11,7 @@ const ID_STRINGS = {
   common: {
     close: 'Tutup',
     cancel: 'Batal',
+    reloadPage: 'Muat Ulang Halaman',
     processing: 'Memproses...',
     saving: 'Menyimpan...',
     loading: 'Memuat...',
@@ -430,6 +431,7 @@ const EN_STRINGS: AppCopy = {
   common: {
     close: 'Close',
     cancel: 'Cancel',
+    reloadPage: 'Reload Page',
     processing: 'Processing...',
     saving: 'Saving...',
     loading: 'Loading...',

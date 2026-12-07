@@ -409,13 +409,19 @@ async function requireAuthorizedUser(
   res: Response,
   next: NextFunction,
 ): Promise<void> {
-  const access = await resolveCallerAccess(req);
-  if (!access.ok || !access.caller) {
-    res.status(access.status).json({ error: access.error || 'Akses ditolak.' });
-    return;
+  try {
+    const access = await resolveCallerAccess(req);
+    if (!access.ok || !access.caller) {
+      res.status(access.status).json({ error: access.error || 'Akses ditolak.' });
+      return;
+    }
+    (req as Request & { caller?: AuthorizedCaller }).caller = access.caller;
+    next();
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Gagal memverifikasi akses pengguna.',
+    });
   }
-  (req as Request & { caller?: AuthorizedCaller }).caller = access.caller;
-  next();
 }
 
 function requireGeminiQuota(req: Request, res: Response, next: NextFunction): void {
@@ -461,9 +467,11 @@ const ttsAi = new GoogleGenAI({
 
 function isRetryableGeminiError(err: any): boolean {
   if (err?.retryable === true) return true;
+  const msg = String(err?.message || err || '').toLowerCase();
+  // Daily quota exhaustion on a model won't recover in 1s; fail over immediately to fallback model
+  if (msg.includes('perday') || msg.includes('free_tier_requests')) return false;
   const status = Number(err?.status || err?.code || 0);
   if ([429, 500, 502, 503, 504].includes(status)) return true;
-  const msg = String(err?.message || err || '').toLowerCase();
   return (
     msg.includes('429') ||
     msg.includes('resource_exhausted') ||
@@ -494,7 +502,8 @@ function isDemandOrQuotaError(err: any): boolean {
     msg.includes('high demand') ||
     msg.includes('overloaded') ||
     msg.includes('429') ||
-    msg.includes('resource_exhausted')
+    msg.includes('resource_exhausted') ||
+    msg.includes('quota')
   );
 }
 
@@ -540,6 +549,13 @@ function formatGeminiError(err: unknown): { status: number; message: string } {
       message: 'API key Gemini tidak valid atau belum dikonfigurasi pada Settings > Secrets.',
     };
   }
+  if (lower.includes('perday') || lower.includes('free_tier_requests')) {
+    return {
+      status: 429,
+      message:
+        'Batas kuota harian Free Tier API Gemini pada proyek saat ini sudah habis (limit harian tercapai). Kuota akun Anda tidak dikurangi; coba lagi setelah reset harian atau gunakan API key dengan kuota lebih tinggi.',
+    };
+  }
   if (lower.includes('resource_exhausted') || lower.includes('429')) {
     return {
       status: 429,
@@ -573,32 +589,49 @@ async function startServer() {
 
   // Check whether current signed-in Google user is authorized to use owner's Gemini AI endpoints
   app.get('/api/access/status', async (req: Request, res: Response) => {
-    const access = await resolveCallerAccess(req);
-    if (!access.ok || !access.caller) {
+    try {
+      const access = await resolveCallerAccess(req);
+      if (!access.ok || !access.caller) {
+        res.json({
+          authorized: false,
+          isOwner: false,
+          email: '',
+          role: 'denied',
+          rateLimitPerHour: 0,
+          reason: access.error || 'Akses dibatasi.',
+        });
+        return;
+      }
       res.json({
+        authorized: true,
+        isOwner: access.caller.role === 'owner',
+        email: access.caller.email,
+        role: access.caller.role,
+        rateLimitPerHour: access.caller.rateLimitPerHour,
+        quota: buildQuotaStatusPayload(access.caller),
+      });
+    } catch (err) {
+      res.status(500).json({
         authorized: false,
         isOwner: false,
         email: '',
         role: 'denied',
         rateLimitPerHour: 0,
-        reason: access.error || 'Akses dibatasi.',
+        reason: err instanceof Error ? err.message : 'Gagal memeriksa status akses.',
       });
-      return;
     }
-    res.json({
-      authorized: true,
-      isOwner: access.caller.role === 'owner',
-      email: access.caller.email,
-      role: access.caller.role,
-      rateLimitPerHour: access.caller.rateLimitPerHour,
-      quota: buildQuotaStatusPayload(access.caller),
-    });
   });
 
   // Live Gemini API quota & per-user remaining hourly rate limit monitor (does not consume AI quota)
   app.get('/api/quota/status', requireAuthorizedUser, (req: Request, res: Response) => {
-    const caller = (req as Request & { caller?: AuthorizedCaller }).caller!;
-    res.json(buildQuotaStatusPayload(caller));
+    try {
+      const caller = (req as Request & { caller?: AuthorizedCaller }).caller!;
+      res.json(buildQuotaStatusPayload(caller));
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Gagal memuat status kuota.',
+      });
+    }
   });
 
   // 1. Generate complete storytelling script, scenes, and YouTube SEO metadata

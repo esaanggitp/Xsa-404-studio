@@ -37,6 +37,7 @@ import {
   VOICE_OPTIONS,
 } from './constants/presets';
 import {
+  ApiResponseError,
   deleteStoryProject,
   deleteWatermarkPreset,
   ensureUserProfile,
@@ -279,8 +280,14 @@ function StudioApp() {
       if (data?.quota) {
         setQuotaStatus(data.quota);
       }
-    } catch {
+    } catch (err) {
       setAccessStatus(null);
+      if (
+        err instanceof ApiResponseError &&
+        (err.kind === 'session_cookie' || err.kind === 'static_spa')
+      ) {
+        setBanner({ type: 'err', text: err.message });
+      }
     } finally {
       setCheckingAccess(false);
     }
@@ -1152,13 +1159,27 @@ function StudioApp() {
             }`}
           >
             <span>{banner.text}</span>
-            <button
-              type="button"
-              onClick={() => setBanner(null)}
-              className="text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white shrink-0"
-            >
-              {t.common.close}
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              {banner.type === 'err' &&
+                (banner.text.toLowerCase().includes('muat ulang') ||
+                  banner.text.toLowerCase().includes('cookie') ||
+                  banner.text.toLowerCase().includes('reload')) && (
+                  <button
+                    type="button"
+                    onClick={() => window.location.reload()}
+                    className="px-2.5 py-1 rounded-md bg-red-600 text-white hover:bg-red-500 dark:bg-red-500 dark:hover:bg-red-400 font-medium transition-colors"
+                  >
+                    {t.common.reloadPage}
+                  </button>
+                )}
+              <button
+                type="button"
+                onClick={() => setBanner(null)}
+                className="text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white"
+              >
+                {t.common.close}
+              </button>
+            </div>
           </div>
         )}
 

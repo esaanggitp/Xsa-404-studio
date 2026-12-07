@@ -258,13 +258,57 @@ export async function getFirebaseIdToken(forceRefresh = false): Promise<string |
   return await user.getIdToken(forceRefresh);
 }
 
-export async function fetchWithAuth(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
-  const token = await getFirebaseIdToken();
-  const headers = new Headers(init.headers);
-  if (token) {
-    headers.set('Authorization', `Bearer ${token}`);
+export type ApiErrorKind = 'session_cookie' | 'static_spa' | 'gateway' | 'generic';
+
+export class ApiResponseError extends Error {
+  readonly kind: ApiErrorKind;
+  readonly httpStatus: number;
+
+  constructor(message: string, kind: ApiErrorKind = 'generic', httpStatus = 0) {
+    super(message);
+    this.name = 'ApiResponseError';
+    this.kind = kind;
+    this.httpStatus = httpStatus;
   }
-  const res = await fetch(input, { ...init, headers });
+}
+
+async function isWarmupHtmlResponse(res: Response): Promise<boolean> {
+  const ct = (res.headers.get('content-type') || '').toLowerCase();
+  if (!ct.includes('text/html')) return false;
+  try {
+    const text = (await res.clone().text()).toLowerCase();
+    return (
+      text.includes('<title>starting server') ||
+      text.includes('please wait while your application starts')
+    );
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchWithAuth(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  const warmupDelaysMs = [2000, 2500, 3000, 3500];
+  let res!: Response;
+
+  for (let attempt = 0; attempt <= warmupDelaysMs.length; attempt++) {
+    const token = await getFirebaseIdToken();
+    const headers = new Headers(init.headers);
+    if (token) {
+      headers.set('Authorization', `Bearer ${token}`);
+    }
+    res = await fetch(input, {
+      credentials: init.credentials ?? 'same-origin',
+      ...init,
+      headers,
+    });
+
+    if (attempt < warmupDelaysMs.length && (await isWarmupHtmlResponse(res))) {
+      await new Promise((r) => setTimeout(r, warmupDelaysMs[attempt]));
+      continue;
+    }
+    break;
+  }
+
   const limitHeader = res.headers.get('X-RateLimit-Limit');
   const remainingHeader = res.headers.get('X-RateLimit-Remaining');
   const resetHeader = res.headers.get('X-RateLimit-Reset');
@@ -293,7 +337,7 @@ export async function parseApiJsonResponse<T = any>(
   const rawText = await res.text();
   if (!rawText || !rawText.trim()) {
     if (!res.ok) {
-      throw new Error(`${fallbackError} (HTTP ${res.status})`);
+      throw new ApiResponseError(`${fallbackError} (HTTP ${res.status})`, 'generic', res.status);
     }
     return {} as T;
   }
@@ -302,27 +346,105 @@ export async function parseApiJsonResponse<T = any>(
     return JSON.parse(rawText) as T;
   } catch {
     const trimmed = rawText.trim().toLowerCase();
+    const resUrlLower = (res.url || '').toLowerCase();
+    const titleMatch = rawText.match(/<title[^>]*>([\s\S]{1,100}?)<\/title>/i);
+    const htmlTitle = titleMatch ? titleMatch[1].replace(/\s+/g, ' ').trim() : '';
+    const plainSnippet = rawText
+      .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 120);
+
+    let resPath = '';
+    try {
+      if (res.url) resPath = new URL(res.url, window.location.origin).pathname;
+    } catch {
+      resPath = res.url || '';
+    }
+
+    const isWarmup =
+      trimmed.includes('<title>starting server') ||
+      trimmed.includes('please wait while your application starts');
+
+    if (isWarmup) {
+      console.warn('[API Warmup HTML Response]', { status: res.status, path: resPath });
+      throw new ApiResponseError(
+        'Server aplikasi masih dalam proses startup/bangun (Starting Server...). Tunggu 3–5 detik lalu klik coba lagi.',
+        'gateway',
+        503,
+      );
+    }
+
+    console.warn('[API Non-JSON HTML Response]', {
+      status: res.status,
+      redirected: res.redirected,
+      url: res.url,
+      contentType: res.headers.get('content-type'),
+      title: htmlTitle,
+      snippet: plainSnippet,
+    });
+
+    const isCookieCheck =
+      resUrlLower.includes('__cookie_check') ||
+      resUrlLower.includes('accounts.google.com') ||
+      trimmed.includes('<title>cookie check</title>') ||
+      trimmed.includes('grantstorageaccess') ||
+      trimmed.includes('_aistudio-iframe');
+
+    if (isCookieCheck) {
+      throw new ApiResponseError(
+        'Sesi cookie preview AI Studio kedaluwarsa atau terblokir browser (mis. mode Incognito / Safari iframe). Klik "Muat Ulang Halaman" atau buka aplikasi di tab baru.',
+        'session_cookie',
+        res.status,
+      );
+    }
+
+    const isStaticSpaFallback =
+      trimmed.includes('<title>kisahstudio') || trimmed.includes('src="/src/main.tsx"');
+    if (isStaticSpaFallback) {
+      throw new ApiResponseError(
+        `${fallbackError} (Server API backend tidak aktif pada URL statis ini — gunakan URL aplikasi full-stack atau muat ulang halaman).`,
+        'static_spa',
+        res.status,
+      );
+    }
+
     const isHtml =
       trimmed.startsWith('<!doctype') ||
       trimmed.startsWith('<html') ||
       trimmed.startsWith('<');
 
     if (res.status === 502 || res.status === 503 || res.status === 504) {
-      throw new Error(
+      throw new ApiResponseError(
         `Server sementara sibuk atau timeout (HTTP ${res.status}). Tunggu beberapa detik lalu coba ulang.`,
+        'gateway',
+        res.status,
       );
     }
     if (res.status === 401 || res.status === 403) {
-      throw new Error(
+      throw new ApiResponseError(
         `Sesi akses server perlu dimuat ulang (HTTP ${res.status}). Silakan muat ulang halaman lalu coba kembali.`,
+        'session_cookie',
+        res.status,
       );
     }
     if (isHtml) {
-      throw new Error(
-        `${fallbackError} (Server mengembalikan halaman HTML HTTP ${res.status} — coba muat ulang halaman jika server baru diperbarui).`,
+      const detailParts = [
+        htmlTitle ? `Judul: "${htmlTitle}"` : '',
+        resPath ? `Path: ${resPath}` : '',
+        !htmlTitle && plainSnippet ? `Isi: "${plainSnippet}"` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      throw new ApiResponseError(
+        `${fallbackError} (Respons HTML HTTP ${res.status}${detailParts ? ` [${detailParts}]` : ''} — muat ulang halaman atau buka di tab baru).`,
+        'session_cookie',
+        res.status,
       );
     }
-    throw new Error(`${fallbackError} (HTTP ${res.status})`);
+    throw new ApiResponseError(`${fallbackError} (HTTP ${res.status})`, 'generic', res.status);
   }
 }
 
