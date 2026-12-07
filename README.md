@@ -14,12 +14,12 @@ Studio produksi video storytelling YouTube berbasis AI untuk membuat naskah mult
 ### 2. Visual Sinematik, Animasi & Efek Atmosfer
 - **16 Gaya Visual Sinematik:** Mulai dari *Dokumenter Sejarah Sinematik*, *Arsip Kerajaan Nusantara Epik*, *Lukisan Minyak Mitologi Klasik*, *Noir Dokumenter Klasik*, *Mitologi Nordik & Musim Dingin Epik*, *Jalur Sutra*, *Renaisans Chiaroscuro*, *Diorama Miniatur 3D*, hingga *Cyberpunk & Futuristik Distopia*.
 - **8 Latar Sinematik Bawaan:** Nusantara, Mitologi Yunani, Mesir Kuno, Feodal Jepang, Kosmos & Sains, Ekspedisi Samudra, Nordik & Aurora, serta Perpustakaan & Arsip Kuno.
-- **Ilustrasi Unik Per Adegan:** Setiap adegan dibuatkan artwork SVG berlapis tersendiri sesuai isi narasi dan sudut pengambilan gambar yang berbeda-beda.
+- **Ilustrasi Unik Per Adegan:** Setiap adegan dibuatkan artwork SVG berlapis tersendiri sesuai isi narasi dan sudut pengambilan gambar yang berbeda-beda, dengan antrean bertahap dan pengulangan otomatis jika server AI sedang sibuk.
 - **Gerak Kamera & Transisi:** Mendukung `zoom-in`, `zoom-out`, `pan-left`, `pan-right`, `drift-diagonal`, `tilt-up`, dan `pulse-beat`, dilengkapi transisi *crossfade* antar adegan dan kartu judul bab beranimasi.
 - **Efek Atmosfer:** `sunbeams`, `embers`, `mist`, `stars`, `rain` (hujan & kilat halus), `snow`, dan `light-leak`.
 
 ### 3. Sulih Suara & Musik Latar Bebas Hak Cipta
-- **Sulih Suara AI Multi-Karakter:** Pilihan suara narator (`Charon`, `Kore`, `Fenrir`, `Puck`, `Zephyr`) dengan normalisasi teks otomatis, pemecahan naskah panjang, retry otomatis saat batas kuota sementara, pengulangan khusus adegan yang gagal, serta kualitas audio WAV siap putar per adegan.
+- **Sulih Suara AI Multi-Karakter:** Pilihan suara narator (`Charon`, `Kore`, `Fenrir`, `Puck`, `Zephyr`) dengan normalisasi teks otomatis, pemecahan naskah panjang, retry otomatis + fallback model saat beban server tinggi (`503`) atau batas kuota sementara (`429`), pengulangan khusus adegan yang gagal, serta kualitas audio WAV siap putar per adegan.
 - **Musik Latar Sintesis Orisinal:** Audio ambient prosedural berbasis Web Audio API (`ancient-mystic`, `epic-orchestral`, `deep-cosmos`, `gentle-history`, atau tanpa musik) yang aman dari klaim hak cipta.
 
 ### 4. Studio Watermark & Sinkronisasi YouTube
@@ -40,7 +40,7 @@ Studio produksi video storytelling YouTube berbasis AI untuk membuat naskah mult
 - **Halaman Pembuka Login Google:** Saat pertama kali dibuka, aplikasi menampilkan halaman login terlebih dahulu. Sesi login tersimpan persisten di browser (`browserLocalPersistence`) sehingga pengguna cukup masuk satu kali dan langsung diarahkan ke studio pada kunjungan berikutnya.
 - **Wajib Login Google Terverifikasi:** Seluruh endpoint Gemini AI di server memverifikasi Firebase ID Token pengguna sebelum memproses permintaan.
 - **Daftar Izin Email & Rate Limit Per Email:** Pemilik dapat menambahkan, mengedit catatan peran, serta mengatur batas **rate limit per jam (5–1000 req/jam)** untuk masing-masing email Google yang terdaftar melalui panel **Kontrol Akses AI** di tab **Integrasi**.
-- **Monitor Sisa Limit Kuota Gemini Real-Time:** Bilah status di tab **Studio** dan panel **Monitor Kuota & Rate Limit Gemini** menampilkan sisa kuota per jam akun Anda, hitung mundur reset jendela waktu, status kesehatan API Gemini (`Normal` / `Cooldown 429`), serta statistik pemakaian global pemilik (RPM 1 menit, total permintaan hari ini per fitur, konsumsi token, dan pemakaian aktif tiap email terdaftar).
+- **Monitor Sisa Limit Kuota Gemini Real-Time & Ketahanan Gangguan:** Bilah status di tab **Studio** dan panel **Monitor Kuota & Rate Limit Gemini** menampilkan sisa kuota per jam akun Anda, hitung mundur reset jendela waktu, status kesehatan API Gemini (`Normal`, `Cooldown 429`, atau `Model Sibuk 503`), serta statistik pemakaian global pemilik (RPM 1 menit, total permintaan hari ini per fitur, konsumsi token, dan pemakaian aktif tiap email terdaftar). Jika terjadi error `503` (beban tinggi sementara) atau `429`, server otomatis mencoba ulang lalu beralih ke model cadangan (`gemini-3.1-flash-lite` untuk teks/visual dan `gemini-3.8-flash-tts` untuk audio) serta mengembalikan kuota per jam pengguna jika permintaan tetap gagal. Seluruh endpoint `/api/*` dijamin selalu merespons JSON terstruktur (termasuk saat 404/error middleware), dan klien secara aman menangani respons non-JSON/HTML dari gateway proxy tanpa error parsing mentah.
 
 ### 7. Antarmuka Dwi-Bahasa (ID / EN) & Mode Tema Tampilan
 - **Pilihan Bahasa Antarmuka:** Pengguna dapat beralih secara instan antara **Bahasa Indonesia (`ID`)** dan **English (`EN`)** langsung dari halaman login maupun bilah navigasi utama.
@@ -51,7 +51,7 @@ Studio produksi video storytelling YouTube berbasis AI untuk membuat naskah mult
 ## Arsitektur & Teknologi
 
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, Lucide Icons, Motion
-- **Backend Proxy & AI Server:** Node.js, Express, `firebase-admin` (verifikasi token), `@google/genai` (Gemini 4 Hydrogen & Gemini 3.8 Flash Lite TTS)
+- **Backend Proxy & AI Server:** Node.js, Express, `firebase-admin` (verifikasi token), `@google/genai` (Gemini 4 Hydrogen / fallback Gemini 3.1 Flash Lite & Gemini 3.8 Flash Lite TTS / fallback Gemini 3.8 Flash TTS)
 - **Rendering Media Client-Side:** HTML5 Canvas 2D, Web Audio API, MediaRecorder API, IndexedDB (`mediaCache`)
 - **Database & Autentikasi:** Firebase Authentication (Google Sign-In) & Cloud Firestore
 

@@ -48,6 +48,7 @@ import {
   GoogleSignInMode,
   googleSignOut,
   initFirebaseAuth,
+  parseApiJsonResponse,
   saveStoryProjectAndScenes,
   saveWatermarkPreset,
   testFirestoreConnection,
@@ -253,7 +254,10 @@ function StudioApp() {
     try {
       const res = await fetchWithAuth('/api/quota/status');
       if (res.ok) {
-        const data = (await res.json()) as GeminiQuotaStatus;
+        const data = await parseApiJsonResponse<GeminiQuotaStatus>(
+          res,
+          'Gagal memuat status kuota.',
+        );
         setQuotaStatus(data);
       }
     } catch {
@@ -267,7 +271,10 @@ function StudioApp() {
     setCheckingAccess(true);
     try {
       const res = await fetchWithAuth('/api/access/status');
-      const data = (await res.json()) as AccessStatusInfo;
+      const data = await parseApiJsonResponse<AccessStatusInfo>(
+        res,
+        'Gagal memeriksa izin akses akun.',
+      );
       setAccessStatus(data);
       if (data?.quota) {
         setQuotaStatus(data.quota);
@@ -432,7 +439,7 @@ function StudioApp() {
           importedScript,
         }),
       });
-      const data = await res.json();
+      const data = await parseApiJsonResponse(res, t.messages.storyboardFailed);
       if (!res.ok) throw new Error(data.error || t.messages.storyboardFailed);
 
       const uid = user?.uid || 'local';
@@ -537,7 +544,7 @@ function StudioApp() {
           voiceStyle: project.voiceStyle,
         }),
       });
-      const data = await res.json();
+      const data = await parseApiJsonResponse(res, t.messages.ttsFailed);
       if (!res.ok) throw new Error(data.error || t.messages.ttsFailed);
 
       const dataUrl = `data:${data.mimeType || 'audio/wav'};base64,${data.audioBase64}`;
@@ -599,54 +606,121 @@ function StudioApp() {
   ) => {
     if (targetScenesList.length === 0) return;
     setBusyBatchVisuals(true);
+
+    const indexedScenes = targetScenesList.map((scene, idx) => ({ scene, idx }));
+    const missingOnly = indexedScenes.filter(
+      ({ scene }) => scene.visualSourceType !== 'svg' || !scene.svgMarkup,
+    );
+    const workQueue = missingOnly.length > 0 ? missingOnly : indexedScenes;
+    const alreadyReadyCount =
+      missingOnly.length > 0 ? targetScenesList.length - missingOnly.length : 0;
+
     let successCount = 0;
-    try {
-      const batchSize = 4;
-      for (let start = 0; start < targetScenesList.length; start += batchSize) {
-        const chunk = targetScenesList.slice(start, start + batchSize);
-        await Promise.all(
-          chunk.map(async (target, offset) => {
-            const idx = start + offset;
-            try {
-              const res = await fetchWithAuth('/api/scene/svg', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  chapterTitle: target.chapterTitle,
-                  narrationText: target.narrationText,
-                  visualPrompt: target.visualPrompt,
-                  visualStyle: style,
-                  aspectRatio: ratio,
-                  sceneIndex: idx,
-                  totalScenes: targetScenesList.length,
-                  atmosphereEffect: target.atmosphereEffect,
-                }),
-              });
-              const data = await res.json();
-              if (res.ok && data?.svgMarkup) {
-                successCount += 1;
-                setScenes((prev) =>
-                  prev.map((s) =>
-                    s.id === target.id
-                      ? { ...s, visualSourceType: 'svg', svgMarkup: data.svgMarkup }
-                      : s,
-                  ),
-                );
-              }
-            } catch {
-              // continue with remaining scenes
-            }
+    let firstErr = '';
+
+    const requestSceneSvg = async (
+      item: { scene: StoryScene; idx: number },
+    ): Promise<{ ok: boolean; error?: string }> => {
+      try {
+        const res = await fetchWithAuth('/api/scene/svg', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chapterTitle: item.scene.chapterTitle,
+            narrationText: item.scene.narrationText,
+            visualPrompt: item.scene.visualPrompt,
+            visualStyle: style,
+            aspectRatio: ratio,
+            sceneIndex: item.idx,
+            totalScenes: targetScenesList.length,
+            atmosphereEffect: item.scene.atmosphereEffect,
           }),
-        );
+        });
+        const data = await parseApiJsonResponse(res, t.messages.svgFailed);
+        if (res.ok && data?.svgMarkup) {
+          setScenes((prev) =>
+            prev.map((s) =>
+              s.id === item.scene.id
+                ? { ...s, visualSourceType: 'svg', svgMarkup: data.svgMarkup }
+                : s,
+            ),
+          );
+          return { ok: true };
+        }
+        return { ok: false, error: data?.error || t.messages.svgFailed };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : t.messages.svgErr,
+        };
       }
-      if (successCount > 0) {
+    };
+
+    try {
+      const batchSize = 2;
+      let failedQueue: { scene: StoryScene; idx: number }[] = [];
+
+      for (let start = 0; start < workQueue.length; start += batchSize) {
+        const chunk = workQueue.slice(start, start + batchSize);
+        const results = await Promise.all(chunk.map((item) => requestSceneSvg(item)));
+        results.forEach((r, i) => {
+          if (r.ok) {
+            successCount += 1;
+          } else {
+            failedQueue.push(chunk[i]);
+            if (!firstErr && r.error) firstErr = r.error;
+          }
+        });
+        if (start + batchSize < workQueue.length) {
+          await new Promise((r) => setTimeout(r, 350));
+        }
+      }
+
+      // Single gentle recovery pass for failed scenes (e.g., temporary 503 demand spike)
+      if (failedQueue.length > 0) {
+        await new Promise((r) => setTimeout(r, 1200));
+        const stillFailed: { scene: StoryScene; idx: number }[] = [];
+        for (let start = 0; start < failedQueue.length; start += batchSize) {
+          const chunk = failedQueue.slice(start, start + batchSize);
+          const results = await Promise.all(chunk.map((item) => requestSceneSvg(item)));
+          results.forEach((r, i) => {
+            if (r.ok) {
+              successCount += 1;
+            } else {
+              stillFailed.push(chunk[i]);
+              if (r.error) firstErr = r.error;
+            }
+          });
+          if (start + batchSize < failedQueue.length) {
+            await new Promise((r) => setTimeout(r, 450));
+          }
+        }
+        failedQueue = stillFailed;
+      }
+
+      const readyTotal = alreadyReadyCount + successCount;
+      if (failedQueue.length === 0 && readyTotal > 0) {
         setBanner({
           type: 'ok',
           text: formatMsg(t.messages.visualsSuccess, {
             titlePrefix: storyTitle ? `"${storyTitle}": ` : '',
-            ok: successCount,
+            ok: readyTotal,
             total: targetScenesList.length,
           }),
+        });
+      } else if (readyTotal > 0) {
+        setBanner({
+          type: 'err',
+          text: formatMsg(t.messages.visualsPartial, {
+            ok: readyTotal,
+            total: targetScenesList.length,
+            reason: firstErr || t.messages.svgFailed,
+          }),
+        });
+      } else {
+        setBanner({
+          type: 'err',
+          text: firstErr || t.messages.svgFailed,
         });
       }
     } finally {
@@ -676,7 +750,7 @@ function StudioApp() {
           atmosphereEffect: target.atmosphereEffect,
         }),
       });
-      const data = await res.json();
+      const data = await parseApiJsonResponse(res, t.messages.svgFailed);
       if (!res.ok) throw new Error(data.error || t.messages.svgFailed);
 
       setScenes((prev) =>
@@ -713,7 +787,7 @@ function StudioApp() {
           tone: project.visualStyle,
         }),
       });
-      const data = await res.json();
+      const data = await parseApiJsonResponse(res, t.messages.rewriteFailed);
       if (!res.ok) throw new Error(data.error || t.messages.rewriteFailed);
       updateSceneAt(idx, {
         narrationText: data.narrationText,

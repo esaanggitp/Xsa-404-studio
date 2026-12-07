@@ -11,7 +11,7 @@ import {
   Youtube,
 } from 'lucide-react';
 import { WatermarkFontStyle, WatermarkPosition, WatermarkPreset } from '../types/studio';
-import { fetchWithAuth } from '../lib/firebase';
+import { fetchWithAuth, parseApiJsonResponse } from '../lib/firebase';
 import { fetchMyYouTubeChannel } from '../lib/googleApis';
 import { formatMsg, useAppPreferences } from '../contexts/AppPreferencesContext';
 
@@ -176,7 +176,10 @@ export const WatermarkStudio: React.FC<WatermarkStudioProps> = ({
         const proxyRes = await fetchWithAuth(
           `/api/youtube/avatar?url=${encodeURIComponent(channel.thumbnailUrl)}`,
         );
-        const proxyData = await proxyRes.json();
+        const proxyData = await parseApiJsonResponse(
+          proxyRes,
+          t.watermark.messages.syncFallbackErr,
+        );
         if (proxyRes.ok && proxyData?.dataUrl) {
           syncedLogoUrl = await cropAvatarToCircleDataUrl(proxyData.dataUrl);
         }
@@ -216,7 +219,7 @@ export const WatermarkStudio: React.FC<WatermarkStudioProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ channelInput: channelLookupInput.trim() }),
       });
-      const data = await res.json();
+      const data = await parseApiJsonResponse(res, t.watermark.messages.lookupFailed);
       if (!res.ok) {
         throw new Error(data?.error || t.watermark.messages.lookupFailed);
       }

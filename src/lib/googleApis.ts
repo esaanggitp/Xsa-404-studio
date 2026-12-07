@@ -23,7 +23,8 @@ function authHeaders(token: string): HeadersInit {
 
 async function parseGoogleError(res: Response, fallback: string): Promise<Error> {
   try {
-    const data = await res.json();
+    const raw = await res.text();
+    const data = raw ? JSON.parse(raw) : null;
     const msg = data?.error?.message || fallback;
     return new Error(msg);
   } catch {

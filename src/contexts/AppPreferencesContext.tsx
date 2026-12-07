@@ -301,6 +301,7 @@ const ID_STRINGS = {
     refreshBtn: 'Segarkan Kuota',
     healthHealthy: 'API Gemini Normal',
     healthThrottled: 'Cooldown Limit Google (429 · {sec}s)',
+    healthHighDemand: 'Model Gemini Sibuk (503 · {sec}s)',
     rpmLabel: 'Traffic 1 Menit (RPM)',
     rphLabel: 'Total 1 Jam',
     todayReqLabel: 'Permintaan Hari Ini',
@@ -403,6 +404,8 @@ const ID_STRINGS = {
     ttsErr: 'Gagal menghasilkan audio TTS.',
     visualsSuccess:
       '{titlePrefix}{ok}/{total} adegan kini memiliki ilustrasi unik & animasi sesuai cerita.',
+    visualsPartial:
+      '{ok}/{total} adegan mendapat ilustrasi unik. Sebagian adegan gagal ({reason}) — klik "Buat Visual Unik Semua Adegan" lagi untuk melengkapi.',
     svgFailed: 'Gagal membuat ilustrasi SVG adegan.',
     svgErr: 'Gagal membuat ilustrasi vektor adegan.',
     rewriteFailed: 'Gagal memoles narasi.',
@@ -714,6 +717,7 @@ const EN_STRINGS: AppCopy = {
     refreshBtn: 'Refresh Quota',
     healthHealthy: 'Gemini API Healthy',
     healthThrottled: 'Google Rate Cooldown (429 · {sec}s)',
+    healthHighDemand: 'Gemini High Demand (503 · {sec}s)',
     rpmLabel: 'Traffic RPM (1 min)',
     rphLabel: 'Total 1 Hour',
     todayReqLabel: 'Requests Today',
@@ -815,6 +819,8 @@ const EN_STRINGS: AppCopy = {
     ttsErr: 'Failed to produce TTS audio.',
     visualsSuccess:
       '{titlePrefix}{ok}/{total} scenes now have unique animated illustrations tailored to the story.',
+    visualsPartial:
+      '{ok}/{total} scenes received unique artwork. Some failed ({reason}) — click "Generate Unique Visuals for All Scenes" again to fill the rest.',
     svgFailed: 'Failed to generate scene SVG illustration.',
     svgErr: 'Failed to create scene vector illustration.',
     rewriteFailed: 'Failed to polish narration.',

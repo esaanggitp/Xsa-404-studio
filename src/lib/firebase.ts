@@ -286,6 +286,46 @@ export async function fetchWithAuth(input: RequestInfo | URL, init: RequestInit 
   return res;
 }
 
+export async function parseApiJsonResponse<T = any>(
+  res: Response,
+  fallbackError = 'Terjadi kesalahan pada respons server.',
+): Promise<T> {
+  const rawText = await res.text();
+  if (!rawText || !rawText.trim()) {
+    if (!res.ok) {
+      throw new Error(`${fallbackError} (HTTP ${res.status})`);
+    }
+    return {} as T;
+  }
+
+  try {
+    return JSON.parse(rawText) as T;
+  } catch {
+    const trimmed = rawText.trim().toLowerCase();
+    const isHtml =
+      trimmed.startsWith('<!doctype') ||
+      trimmed.startsWith('<html') ||
+      trimmed.startsWith('<');
+
+    if (res.status === 502 || res.status === 503 || res.status === 504) {
+      throw new Error(
+        `Server sementara sibuk atau timeout (HTTP ${res.status}). Tunggu beberapa detik lalu coba ulang.`,
+      );
+    }
+    if (res.status === 401 || res.status === 403) {
+      throw new Error(
+        `Sesi akses server perlu dimuat ulang (HTTP ${res.status}). Silakan muat ulang halaman lalu coba kembali.`,
+      );
+    }
+    if (isHtml) {
+      throw new Error(
+        `${fallbackError} (Server mengembalikan halaman HTML HTTP ${res.status} — coba muat ulang halaman jika server baru diperbarui).`,
+      );
+    }
+    throw new Error(`${fallbackError} (HTTP ${res.status})`);
+  }
+}
+
 // --- Firestore CRUD Helpers (adhering strictly to firebase-blueprint.json & firestore.rules) ---
 
 export async function ensureUserProfile(user: User): Promise<void> {

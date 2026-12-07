@@ -120,9 +120,10 @@ export interface GeminiQuotaStatus {
     windowSeconds: number;
   };
   upstream: {
-    health: 'healthy' | 'throttled';
+    health: 'healthy' | 'throttled' | 'high_demand';
     cooldownRemainingSec: number;
     last429At: string | null;
+    last503At?: string | null;
     lastSuccessAt: string | null;
     lastErrorMessage: string | null;
   };
@@ -144,6 +145,7 @@ export interface GeminiQuotaStatus {
       total: number;
     };
     dayErrors429: number;
+    dayErrors503?: number;
     activeUsersThisHour: number;
   };
   perEmailUsage?: Record<string, { used: number; resetInSec: number }>;

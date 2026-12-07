@@ -47,6 +47,13 @@ export const GeminiQuotaMonitor: React.FC<GeminiQuotaMonitorProps> = ({
         : 'bg-emerald-500';
 
   const isThrottled = upstream.health === 'throttled';
+  const isHighDemand = upstream.health === 'high_demand';
+  const hasUpstreamWarning = isThrottled || isHighDemand;
+  const healthLabel = isThrottled
+    ? formatMsg(t.quota.healthThrottled, { sec: upstream.cooldownRemainingSec })
+    : isHighDemand
+      ? formatMsg(t.quota.healthHighDemand, { sec: upstream.cooldownRemainingSec })
+      : t.quota.healthHealthy;
 
   if (compact) {
     return (
@@ -80,21 +87,17 @@ export const GeminiQuotaMonitor: React.FC<GeminiQuotaMonitorProps> = ({
 
           <span
             className={`inline-flex items-center gap-1 text-[11px] font-medium ${
-              isThrottled
+              hasUpstreamWarning
                 ? 'text-amber-600 dark:text-amber-400'
                 : 'text-emerald-700 dark:text-emerald-400'
             }`}
           >
-            {isThrottled ? (
+            {hasUpstreamWarning ? (
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
             ) : (
               <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
             )}
-            <span>
-              {isThrottled
-                ? formatMsg(t.quota.healthThrottled, { sec: upstream.cooldownRemainingSec })
-                : t.quota.healthHealthy}
-            </span>
+            <span>{healthLabel}</span>
           </span>
 
           {global && (
@@ -144,21 +147,17 @@ export const GeminiQuotaMonitor: React.FC<GeminiQuotaMonitorProps> = ({
         <div className="flex items-center gap-2">
           <span
             className={`inline-flex items-center gap-1 text-[11px] font-medium ${
-              isThrottled
+              hasUpstreamWarning
                 ? 'text-amber-600 dark:text-amber-400'
                 : 'text-emerald-700 dark:text-emerald-400'
             }`}
           >
-            {isThrottled ? (
+            {hasUpstreamWarning ? (
               <AlertTriangle className="w-3.5 h-3.5" />
             ) : (
               <CheckCircle2 className="w-3.5 h-3.5" />
             )}
-            <span>
-              {isThrottled
-                ? formatMsg(t.quota.healthThrottled, { sec: upstream.cooldownRemainingSec })
-                : t.quota.healthHealthy}
-            </span>
+            <span>{healthLabel}</span>
           </span>
           <button
             type="button"

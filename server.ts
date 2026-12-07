@@ -56,7 +56,9 @@ interface GeminiQuotaTracker {
   dayRequests: Record<GeminiFeatureKey | 'total', number>;
   dayTokens: { prompt: number; candidates: number; total: number };
   dayErrors429: number;
+  dayErrors503: number;
   last429At: number | null;
+  last503At: number | null;
   lastSuccessAt: number | null;
   lastErrorMessage: string | null;
 }
@@ -68,7 +70,9 @@ const geminiTracker: GeminiQuotaTracker = {
   dayRequests: { total: 0, story: 0, svg: 0, rewrite: 0, tts: 0 },
   dayTokens: { prompt: 0, candidates: 0, total: 0 },
   dayErrors429: 0,
+  dayErrors503: 0,
   last429At: null,
+  last503At: null,
   lastSuccessAt: null,
   lastErrorMessage: null,
 };
@@ -80,6 +84,7 @@ function syncTrackerDayAndPrune(now = Date.now()): void {
     geminiTracker.dayRequests = { total: 0, story: 0, svg: 0, rewrite: 0, tts: 0 };
     geminiTracker.dayTokens = { prompt: 0, candidates: 0, total: 0 };
     geminiTracker.dayErrors429 = 0;
+    geminiTracker.dayErrors503 = 0;
   }
   geminiTracker.minuteTimestamps = geminiTracker.minuteTimestamps.filter((ts) => now - ts < 60_000);
   geminiTracker.hourTimestamps = geminiTracker.hourTimestamps.filter(
@@ -120,6 +125,15 @@ function recordGeminiError(err: unknown): void {
   if (lower.includes('429') || lower.includes('resource_exhausted') || lower.includes('quota')) {
     geminiTracker.dayErrors429 += 1;
     geminiTracker.last429At = now;
+  }
+  if (
+    lower.includes('503') ||
+    lower.includes('unavailable') ||
+    lower.includes('high demand') ||
+    lower.includes('overloaded')
+  ) {
+    geminiTracker.dayErrors503 += 1;
+    geminiTracker.last503At = now;
   }
   geminiTracker.lastErrorMessage = msg.slice(0, 200);
 }
@@ -184,12 +198,27 @@ function consumeUserRateLimit(emailLower: string, limit: number) {
   };
 }
 
+function refundUserRateLimit(emailLower?: string): void {
+  if (!emailLower) return;
+  const list = rateBucketMap.get(emailLower);
+  if (!list || list.length === 0) return;
+  list.pop();
+  if (list.length > 0) {
+    rateBucketMap.set(emailLower, list);
+  } else {
+    rateBucketMap.delete(emailLower);
+  }
+}
+
 function buildQuotaStatusPayload(caller: AuthorizedCaller) {
   const now = Date.now();
   syncTrackerDayAndPrune(now);
   const userRate = getUserRateSnapshot(caller.email, caller.rateLimitPerHour);
-  const cooldownMs = geminiTracker.last429At ? Math.max(0, 90_000 - (now - geminiTracker.last429At)) : 0;
-  const upstreamHealth = cooldownMs > 0 ? 'throttled' : 'healthy';
+  const cooldown429Ms = geminiTracker.last429At ? Math.max(0, 90_000 - (now - geminiTracker.last429At)) : 0;
+  const cooldown503Ms = geminiTracker.last503At ? Math.max(0, 60_000 - (now - geminiTracker.last503At)) : 0;
+  const cooldownMs = Math.max(cooldown429Ms, cooldown503Ms);
+  const upstreamHealth: 'healthy' | 'throttled' | 'high_demand' =
+    cooldown429Ms > 0 ? 'throttled' : cooldown503Ms > 0 ? 'high_demand' : 'healthy';
 
   const base = {
     user: {
@@ -199,9 +228,10 @@ function buildQuotaStatusPayload(caller: AuthorizedCaller) {
       windowSeconds: Math.round(RATE_LIMIT_WINDOW_MS / 1000),
     },
     upstream: {
-      health: upstreamHealth as 'healthy' | 'throttled',
+      health: upstreamHealth,
       cooldownRemainingSec: Math.ceil(cooldownMs / 1000),
       last429At: geminiTracker.last429At ? new Date(geminiTracker.last429At).toISOString() : null,
+      last503At: geminiTracker.last503At ? new Date(geminiTracker.last503At).toISOString() : null,
       lastSuccessAt: geminiTracker.lastSuccessAt
         ? new Date(geminiTracker.lastSuccessAt).toISOString()
         : null,
@@ -237,6 +267,7 @@ function buildQuotaStatusPayload(caller: AuthorizedCaller) {
       dayRequests: { ...geminiTracker.dayRequests },
       dayTokens: { ...geminiTracker.dayTokens },
       dayErrors429: geminiTracker.dayErrors429,
+      dayErrors503: geminiTracker.dayErrors503,
       activeUsersThisHour: Object.keys(perEmailUsage).length,
     },
     perEmailUsage,
@@ -439,8 +470,11 @@ function isRetryableGeminiError(err: any): boolean {
     msg.includes('rate limit') ||
     msg.includes('quota') ||
     msg.includes('503') ||
+    msg.includes('502') ||
+    msg.includes('504') ||
     msg.includes('500') ||
     msg.includes('unavailable') ||
+    msg.includes('high demand') ||
     msg.includes('internal') ||
     msg.includes('overloaded') ||
     msg.includes('econnreset') ||
@@ -450,7 +484,21 @@ function isRetryableGeminiError(err: any): boolean {
   );
 }
 
-async function withRetry<T>(fn: () => Promise<T>, maxRetries = 3): Promise<T> {
+function isDemandOrQuotaError(err: any): boolean {
+  const status = Number(err?.status || err?.code || 0);
+  if ([429, 503, 504].includes(status)) return true;
+  const msg = String(err?.message || err || '').toLowerCase();
+  return (
+    msg.includes('503') ||
+    msg.includes('unavailable') ||
+    msg.includes('high demand') ||
+    msg.includes('overloaded') ||
+    msg.includes('429') ||
+    msg.includes('resource_exhausted')
+  );
+}
+
+async function withRetry<T>(fn: () => Promise<T>, maxRetries = 2): Promise<T> {
   let lastErr: unknown;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
@@ -458,8 +506,8 @@ async function withRetry<T>(fn: () => Promise<T>, maxRetries = 3): Promise<T> {
     } catch (err: any) {
       lastErr = err;
       if (attempt < maxRetries && isRetryableGeminiError(err)) {
-        const baseMs = 1500 * Math.pow(2, attempt);
-        const jitterMs = Math.floor(Math.random() * 450);
+        const baseMs = 750 * Math.pow(2, attempt);
+        const jitterMs = Math.floor(Math.random() * 300);
         await new Promise((r) => setTimeout(r, baseMs + jitterMs));
         continue;
       }
@@ -469,21 +517,50 @@ async function withRetry<T>(fn: () => Promise<T>, maxRetries = 3): Promise<T> {
   throw lastErr;
 }
 
+async function generateTextWithFallback(
+  buildParams: (model: string) => Parameters<typeof ai.models.generateContent>[0],
+) {
+  try {
+    return await withRetry(() => ai.models.generateContent(buildParams('gemini-4-hydrogen')), 1);
+  } catch (primaryErr) {
+    if (isDemandOrQuotaError(primaryErr)) {
+      console.warn('[Gemini] Primary gemini-4-hydrogen busy/unavailable, trying fallback gemini-3.1-flash-lite...');
+      return await withRetry(() => ai.models.generateContent(buildParams('gemini-3.1-flash-lite')), 1);
+    }
+    throw primaryErr;
+  }
+}
+
 function formatGeminiError(err: unknown): { status: number; message: string } {
-  const message = err instanceof Error ? err.message : String(err);
-  if (message.includes('API_KEY_INVALID') || message.includes('PERMISSION_DENIED') || message.includes('403')) {
+  const rawMessage = err instanceof Error ? err.message : String(err);
+  const lower = rawMessage.toLowerCase();
+  if (lower.includes('api_key_invalid') || lower.includes('permission_denied') || lower.includes('403')) {
     return {
       status: 403,
       message: 'API key Gemini tidak valid atau belum dikonfigurasi pada Settings > Secrets.',
     };
   }
-  if (message.includes('RESOURCE_EXHAUSTED') || message.includes('429')) {
+  if (lower.includes('resource_exhausted') || lower.includes('429')) {
     return {
       status: 429,
-      message: 'Batas kuota permintaan API Gemini per menit tercapai sementara. Silakan coba ulang adegan ini beberapa detik lagi.',
+      message: 'Batas kuota permintaan API Gemini per menit tercapai sementara. Silakan coba ulang beberapa detik lagi.',
     };
   }
-  return { status: 500, message };
+  if (
+    lower.includes('503') ||
+    lower.includes('unavailable') ||
+    lower.includes('high demand') ||
+    lower.includes('overloaded') ||
+    lower.includes('502') ||
+    lower.includes('504')
+  ) {
+    return {
+      status: 503,
+      message:
+        'Server model Gemini sedang mengalami lonjakan trafik tinggi sementara (503). Ini bersifat sementara—tunggu beberapa detik lalu coba kembali (kuota akun Anda tidak dikurangi).',
+    };
+  }
+  return { status: 500, message: rawMessage };
 }
 
 async function startServer() {
@@ -538,6 +615,7 @@ async function startServer() {
       } = req.body ?? {};
 
       if (!topic || typeof topic !== 'string' || topic.trim().length < 3) {
+        refundUserRateLimit((req as Request & { caller?: AuthorizedCaller }).caller?.email);
         res.status(400).json({ error: 'Topik cerita harus diisi minimal 3 karakter.' });
         return;
       }
@@ -572,13 +650,12 @@ Visual art direction style: ${visualStyle}.
 Make the opening hook gripping in the first 5 seconds, build narrative tension through the middle acts with frequent visual scene shifts, and end with a memorable reflection suitable for monetized educational/storytelling YouTube channels.`;
 
       recordGeminiCallStart('story');
-      const response = await withRetry(() =>
-        ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
-          contents: prompt,
-          config: {
-            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-            systemInstruction: `You are an award-winning YouTube documentary director and historical storyteller.
+      const response = await generateTextWithFallback((model) => ({
+        model,
+        contents: prompt,
+        config: {
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          systemInstruction: `You are an award-winning YouTube documentary director and historical storyteller.
 Always write original, human-sounding, deeply engaging narration strictly in the requested target language (${language}).
 For each scene, select the most fitting presetAssetKey from: "nusantara", "greek", "egypt", "samurai", "cosmos", "ocean", "norse", "archive".
 CRITICAL VISUAL & MOTION VARIETY REQUIREMENT (NEVER BE MONOTONOUS):
@@ -589,63 +666,62 @@ CRITICAL PACING & SCENE REQUIREMENT:
 - ${sceneInstruction}
 - ${pacingInstruction}
 Return valid JSON matching the schema.`,
-            responseMimeType: 'application/json',
-            responseSchema: {
-              type: Type.OBJECT,
-              properties: {
-                title: { type: Type.STRING, description: 'Compelling episode title in target language.' },
-                seoTitle: { type: Type.STRING, description: 'High-CTR YouTube title under 90 chars.' },
-                seoDescription: {
-                  type: Type.STRING,
-                  description: 'YouTube video description with summary, storytelling value, and call to action.',
-                },
-                seoTags: {
-                  type: Type.ARRAY,
-                  items: { type: Type.STRING },
-                  description: '8 to 12 relevant YouTube SEO tags.',
-                },
-                scenes: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      chapterTitle: { type: Type.STRING },
-                      narrationText: { type: Type.STRING },
-                      visualPrompt: { type: Type.STRING },
-                      cameraMotion: {
-                        type: Type.STRING,
-                        description:
-                          'One of: zoom-in, zoom-out, pan-left, pan-right, drift-diagonal, tilt-up, pulse-beat, static',
-                      },
-                      atmosphereEffect: {
-                        type: Type.STRING,
-                        description:
-                          'One of: sunbeams, embers, mist, stars, rain, snow, light-leak, none',
-                      },
-                      durationSec: { type: Type.NUMBER },
-                      presetAssetKey: {
-                        type: Type.STRING,
-                        description:
-                          'One of: nusantara, greek, egypt, samurai, cosmos, ocean, norse, archive',
-                      },
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              title: { type: Type.STRING, description: 'Compelling episode title in target language.' },
+              seoTitle: { type: Type.STRING, description: 'High-CTR YouTube title under 90 chars.' },
+              seoDescription: {
+                type: Type.STRING,
+                description: 'YouTube video description with summary, storytelling value, and call to action.',
+              },
+              seoTags: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+                description: '8 to 12 relevant YouTube SEO tags.',
+              },
+              scenes: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    chapterTitle: { type: Type.STRING },
+                    narrationText: { type: Type.STRING },
+                    visualPrompt: { type: Type.STRING },
+                    cameraMotion: {
+                      type: Type.STRING,
+                      description:
+                        'One of: zoom-in, zoom-out, pan-left, pan-right, drift-diagonal, tilt-up, pulse-beat, static',
                     },
-                    required: [
-                      'chapterTitle',
-                      'narrationText',
-                      'visualPrompt',
-                      'cameraMotion',
-                      'atmosphereEffect',
-                      'durationSec',
-                      'presetAssetKey',
-                    ],
+                    atmosphereEffect: {
+                      type: Type.STRING,
+                      description:
+                        'One of: sunbeams, embers, mist, stars, rain, snow, light-leak, none',
+                    },
+                    durationSec: { type: Type.NUMBER },
+                    presetAssetKey: {
+                      type: Type.STRING,
+                      description:
+                        'One of: nusantara, greek, egypt, samurai, cosmos, ocean, norse, archive',
+                    },
                   },
+                  required: [
+                    'chapterTitle',
+                    'narrationText',
+                    'visualPrompt',
+                    'cameraMotion',
+                    'atmosphereEffect',
+                    'durationSec',
+                    'presetAssetKey',
+                  ],
                 },
               },
-              required: ['title', 'seoTitle', 'seoDescription', 'seoTags', 'scenes'],
             },
+            required: ['title', 'seoTitle', 'seoDescription', 'seoTags', 'scenes'],
           },
-        }),
-      );
+        },
+      }));
       recordGeminiSuccess(response.usageMetadata);
 
       const parsed = JSON.parse((response.text ?? '{}').trim());
@@ -690,6 +766,9 @@ Return valid JSON matching the schema.`,
     } catch (err) {
       recordGeminiError(err);
       const formatted = formatGeminiError(err);
+      if (formatted.status >= 500 || formatted.status === 429) {
+        refundUserRateLimit((req as Request & { caller?: AuthorizedCaller }).caller?.email);
+      }
       res.status(formatted.status).json({ error: formatted.message });
     }
   });
@@ -708,6 +787,7 @@ Return valid JSON matching the schema.`,
         atmosphereEffect = 'sunbeams',
       } = req.body ?? {};
       if (!visualPrompt || typeof visualPrompt !== 'string') {
+        refundUserRateLimit((req as Request & { caller?: AuthorizedCaller }).caller?.email);
         res.status(400).json({ error: 'Prompt visual adegan wajib diisi.' });
         return;
       }
@@ -727,10 +807,9 @@ Return valid JSON matching the schema.`,
       const framing = framingHints[Number(sceneIndex) % framingHints.length];
 
       recordGeminiCallStart('svg');
-      const response = await withRetry(() =>
-        ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
-          contents: `Create a unique, museum-grade layered cinematic SVG illustration for Scene ${Number(sceneIndex) + 1} of ${totalScenes}.
+      const response = await generateTextWithFallback((model) => ({
+        model,
+        contents: `Create a unique, museum-grade layered cinematic SVG illustration for Scene ${Number(sceneIndex) + 1} of ${totalScenes}.
 Chapter title: ${chapterTitle}
 Story narration for this exact moment: ${String(narrationText).slice(0, 420)}
 Specific visual subject: ${visualPrompt}
@@ -738,9 +817,9 @@ Required composition framing (must look visually distinct from neighboring scene
 Mood & color atmosphere: ${atmosphereEffect}
 Art direction style: ${visualStyle}
 Canvas viewBox: "0 0 ${width} ${height}".`,
-          config: {
-            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-            systemInstruction: `You are a master vector illustrator for historical, mythological & documentary YouTube films.
+        config: {
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          systemInstruction: `You are a master vector illustrator for historical, mythological & documentary YouTube films.
 Return JSON with a single "svgMarkup" string containing a complete, self-contained <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">...</svg>.
 Visual craft rules:
 - Directly depict the exact subject, characters, objects, and setting described in this scene's narration and visualPrompt.
@@ -748,21 +827,21 @@ Visual craft rules:
 - Build rich depth with 4 distinct planes: sky/atmosphere <linearGradient>/<radialGradient>, distant silhouettes, detailed mid-ground focal subject (temples, galleons, warriors, scrolls, thrones, astrolabes, nebulae), and dramatic foreground framing elements + subtle <filter> glow.
 - Do NOT include <script>, <foreignObject>, external image hrefs, or text overlays inside the SVG.
 - Keep total svgMarkup under 18,000 characters.`,
-            responseMimeType: 'application/json',
-            responseSchema: {
-              type: Type.OBJECT,
-              properties: {
-                svgMarkup: { type: Type.STRING },
-              },
-              required: ['svgMarkup'],
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              svgMarkup: { type: Type.STRING },
             },
+            required: ['svgMarkup'],
           },
-        }),
-      );
+        },
+      }));
       recordGeminiSuccess(response.usageMetadata);
 
       const parsed = JSON.parse((response.text ?? '{}').trim());
       if (!parsed?.svgMarkup || !String(parsed.svgMarkup).includes('<svg')) {
+        refundUserRateLimit((req as Request & { caller?: AuthorizedCaller }).caller?.email);
         res.status(502).json({ error: 'Model tidak menghasilkan markup SVG yang valid.' });
         return;
       }
@@ -771,6 +850,9 @@ Visual craft rules:
     } catch (err) {
       recordGeminiError(err);
       const formatted = formatGeminiError(err);
+      if (formatted.status >= 500 || formatted.status === 429) {
+        refundUserRateLimit((req as Request & { caller?: AuthorizedCaller }).caller?.email);
+      }
       res.status(formatted.status).json({ error: formatted.message });
     }
   });
@@ -780,28 +862,27 @@ Visual craft rules:
     try {
       const { narrationText, language = 'Indonesian', tone = 'Dokumenter Epik' } = req.body ?? {};
       if (!narrationText || typeof narrationText !== 'string') {
+        refundUserRateLimit((req as Request & { caller?: AuthorizedCaller }).caller?.email);
         res.status(400).json({ error: 'Teks narasi tidak boleh kosong.' });
         return;
       }
 
       recordGeminiCallStart('rewrite');
-      const response = await withRetry(() =>
-        ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
-          contents: `Rewrite and polish the following storytelling narration into ${language} with a "${tone}" documentary voiceover tone. Keep it vivid, natural to read aloud, and around the same length.\n\nOriginal:\n${narrationText}`,
-          config: {
-            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-            responseMimeType: 'application/json',
-            responseSchema: {
-              type: Type.OBJECT,
-              properties: {
-                narrationText: { type: Type.STRING },
-              },
-              required: ['narrationText'],
+      const response = await generateTextWithFallback((model) => ({
+        model,
+        contents: `Rewrite and polish the following storytelling narration into ${language} with a "${tone}" documentary voiceover tone. Keep it vivid, natural to read aloud, and around the same length.\n\nOriginal:\n${narrationText}`,
+        config: {
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              narrationText: { type: Type.STRING },
             },
+            required: ['narrationText'],
           },
-        }),
-      );
+        },
+      }));
       recordGeminiSuccess(response.usageMetadata);
 
       const parsed = JSON.parse((response.text ?? '{}').trim());
@@ -809,6 +890,9 @@ Visual craft rules:
     } catch (err) {
       recordGeminiError(err);
       const formatted = formatGeminiError(err);
+      if (formatted.status >= 500 || formatted.status === 429) {
+        refundUserRateLimit((req as Request & { caller?: AuthorizedCaller }).caller?.email);
+      }
       res.status(formatted.status).json({ error: formatted.message });
     }
   });
@@ -893,6 +977,7 @@ Visual craft rules:
 
       const cleanText = typeof text === 'string' ? sanitizeTtsText(text) : '';
       if (!cleanText || cleanText.length < 2) {
+        refundUserRateLimit((req as Request & { caller?: AuthorizedCaller }).caller?.email);
         res.status(400).json({ error: 'Teks narasi suara tidak boleh kosong.' });
         return;
       }
@@ -903,47 +988,63 @@ Visual craft rules:
       const chunks = splitTtsChunks(cleanText, 900);
       const wavBuffers: Buffer[] = [];
 
-      recordGeminiCallStart('tts');
-      for (const chunkText of chunks) {
-        let includeStyle = true;
-        const wavBuf = await withRetry(async () => {
-          const partPayload: { text: string; speechMetadata?: { style: string } } = includeStyle
-            ? { text: chunkText, speechMetadata: { style: safeStyle } }
-            : { text: chunkText };
+      const runTtsChunk = async (chunkText: string, ttsModel: string, includeStyleRef: { value: boolean }) => {
+        const partPayload: { text: string; speechMetadata?: { style: string } } = includeStyleRef.value
+          ? { text: chunkText, speechMetadata: { style: safeStyle } }
+          : { text: chunkText };
 
-          const response = await ttsAi.models.generateContent({
-            model: 'gemini-3.8-flash-lite-tts',
-            contents: [{ role: 'user', parts: [partPayload] }],
-            config: {
-              responseModalities: ['AUDIO'],
-              speechConfig: {
-                voiceConfig: {
-                  prebuiltVoiceConfig: { voiceName: safeVoice },
-                },
+        const response = await ttsAi.models.generateContent({
+          model: ttsModel,
+          contents: [{ role: 'user', parts: [partPayload] }],
+          config: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName: safeVoice },
               },
             },
+          },
+        });
+
+        const cand = response.candidates?.[0];
+        const parts = cand?.content?.parts ?? [];
+        const audioPart = parts.find((p) => p.inlineData?.data);
+        const base64Audio = audioPart?.inlineData?.data;
+
+        if (!base64Audio) {
+          includeStyleRef.value = false;
+          const reason = cand?.finishReason || response.promptFeedback?.blockReason || 'EMPTY_AUDIO';
+          console.error('[TTS] Missing inlineData audio:', {
+            model: ttsModel,
+            reason,
+            voice: safeVoice,
+            chars: chunkText.length,
           });
+          const retryErr: Error & { retryable?: boolean } = new Error(
+            `Audio TTS tidak dikembalikan oleh Gemini (${String(reason)}).`,
+          );
+          retryErr.retryable = true;
+          throw retryErr;
+        }
 
-          const cand = response.candidates?.[0];
-          const parts = cand?.content?.parts ?? [];
-          const audioPart = parts.find((p) => p.inlineData?.data);
-          const base64Audio = audioPart?.inlineData?.data;
+        recordGeminiSuccess(response.usageMetadata);
+        return ensureWavBuffer(Buffer.from(base64Audio, 'base64'));
+      };
 
-          if (!base64Audio) {
-            includeStyle = false;
-            const reason = cand?.finishReason || response.promptFeedback?.blockReason || 'EMPTY_AUDIO';
-            console.error('[TTS] Missing inlineData audio:', { reason, voice: safeVoice, chars: chunkText.length });
-            const retryErr: Error & { retryable?: boolean } = new Error(
-              `Audio TTS tidak dikembalikan oleh Gemini (${String(reason)}).`,
-            );
-            retryErr.retryable = true;
-            throw retryErr;
+      recordGeminiCallStart('tts');
+      for (const chunkText of chunks) {
+        const includeStyleRef = { value: true };
+        let wavBuf: Buffer;
+        try {
+          wavBuf = await withRetry(() => runTtsChunk(chunkText, 'gemini-3.8-flash-lite-tts', includeStyleRef), 1);
+        } catch (primaryErr) {
+          if (isDemandOrQuotaError(primaryErr)) {
+            console.warn('[TTS] Primary gemini-3.8-flash-lite-tts busy, trying fallback gemini-3.8-flash-tts...');
+            wavBuf = await withRetry(() => runTtsChunk(chunkText, 'gemini-3.8-flash-tts', includeStyleRef), 1);
+          } else {
+            throw primaryErr;
           }
-
-          recordGeminiSuccess(response.usageMetadata);
-          return ensureWavBuffer(Buffer.from(base64Audio, 'base64'));
-        }, 3);
-
+        }
         wavBuffers.push(wavBuf);
       }
 
@@ -956,6 +1057,9 @@ Visual craft rules:
       recordGeminiError(err);
       console.error('[TTS] Final error:', err);
       const formatted = formatGeminiError(err);
+      if (formatted.status >= 500 || formatted.status === 429) {
+        refundUserRateLimit((req as Request & { caller?: AuthorizedCaller }).caller?.email);
+      }
       res.status(formatted.status).json({ error: formatted.message });
     }
   });
@@ -1122,6 +1226,30 @@ Visual craft rules:
         error: err instanceof Error ? err.message : 'Gagal mengambil data channel YouTube.',
       });
     }
+  });
+
+  // Always return JSON for unmatched /api/* routes or Express middleware errors (never HTML)
+  app.use('/api', (_req: Request, res: Response) => {
+    res.status(404).json({ error: 'Endpoint API tidak ditemukan.' });
+  });
+
+  app.use((err: any, req: Request, res: Response, next: NextFunction) => {
+    if (res.headersSent) {
+      next(err);
+      return;
+    }
+    if (req.path.startsWith('/api')) {
+      const status = Number(err?.status || err?.statusCode || 500);
+      const message =
+        status === 413
+          ? 'Ukuran payload permintaan terlalu besar (maksimal 15MB).'
+          : err instanceof Error
+            ? err.message
+            : 'Terjadi kesalahan internal pada server API.';
+      res.status(status >= 400 && status < 600 ? status : 500).json({ error: message });
+      return;
+    }
+    next(err);
   });
 
   // Vite dev middleware vs production static serve
