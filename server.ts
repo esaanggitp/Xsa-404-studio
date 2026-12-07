@@ -37,33 +37,216 @@ const FIRESTORE_DATABASE_ID =
 
 // Per-user sliding-window rate limiter (1 hour window) to protect owner Gemini quota
 const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
-const USER_RATE_LIMIT_MAX = Math.max(Number(process.env.MAX_AI_REQUESTS_PER_HOUR) || 60, 5);
-const OWNER_RATE_LIMIT_MAX = 300;
+const USER_RATE_LIMIT_MAX = Math.min(
+  Math.max(Number(process.env.MAX_AI_REQUESTS_PER_HOUR) || 120, 5),
+  1000,
+);
+const OWNER_RATE_LIMIT_MAX = Math.min(
+  Math.max(Number(process.env.OWNER_AI_REQUESTS_PER_HOUR) || 300, 10),
+  2000,
+);
 const rateBucketMap = new Map<string, number[]>();
+
+type GeminiFeatureKey = 'story' | 'svg' | 'rewrite' | 'tts';
+
+interface GeminiQuotaTracker {
+  dayKey: string;
+  minuteTimestamps: number[];
+  hourTimestamps: number[];
+  dayRequests: Record<GeminiFeatureKey | 'total', number>;
+  dayTokens: { prompt: number; candidates: number; total: number };
+  dayErrors429: number;
+  last429At: number | null;
+  lastSuccessAt: number | null;
+  lastErrorMessage: string | null;
+}
+
+const geminiTracker: GeminiQuotaTracker = {
+  dayKey: new Date().toISOString().slice(0, 10),
+  minuteTimestamps: [],
+  hourTimestamps: [],
+  dayRequests: { total: 0, story: 0, svg: 0, rewrite: 0, tts: 0 },
+  dayTokens: { prompt: 0, candidates: 0, total: 0 },
+  dayErrors429: 0,
+  last429At: null,
+  lastSuccessAt: null,
+  lastErrorMessage: null,
+};
+
+function syncTrackerDayAndPrune(now = Date.now()): void {
+  const today = new Date(now).toISOString().slice(0, 10);
+  if (geminiTracker.dayKey !== today) {
+    geminiTracker.dayKey = today;
+    geminiTracker.dayRequests = { total: 0, story: 0, svg: 0, rewrite: 0, tts: 0 };
+    geminiTracker.dayTokens = { prompt: 0, candidates: 0, total: 0 };
+    geminiTracker.dayErrors429 = 0;
+  }
+  geminiTracker.minuteTimestamps = geminiTracker.minuteTimestamps.filter((ts) => now - ts < 60_000);
+  geminiTracker.hourTimestamps = geminiTracker.hourTimestamps.filter(
+    (ts) => now - ts < RATE_LIMIT_WINDOW_MS,
+  );
+}
+
+function recordGeminiCallStart(feature: GeminiFeatureKey): void {
+  const now = Date.now();
+  syncTrackerDayAndPrune(now);
+  geminiTracker.minuteTimestamps.push(now);
+  geminiTracker.hourTimestamps.push(now);
+  geminiTracker.dayRequests.total += 1;
+  geminiTracker.dayRequests[feature] += 1;
+}
+
+function recordGeminiSuccess(usageMetadata?: {
+  promptTokenCount?: number;
+  candidatesTokenCount?: number;
+  totalTokenCount?: number;
+}): void {
+  geminiTracker.lastSuccessAt = Date.now();
+  if (usageMetadata) {
+    const prompt = Number(usageMetadata.promptTokenCount || 0);
+    const candidates = Number(usageMetadata.candidatesTokenCount || 0);
+    const total = Number(usageMetadata.totalTokenCount || prompt + candidates);
+    geminiTracker.dayTokens.prompt += Number.isFinite(prompt) ? prompt : 0;
+    geminiTracker.dayTokens.candidates += Number.isFinite(candidates) ? candidates : 0;
+    geminiTracker.dayTokens.total += Number.isFinite(total) ? total : 0;
+  }
+}
+
+function recordGeminiError(err: unknown): void {
+  const now = Date.now();
+  syncTrackerDayAndPrune(now);
+  const msg = err instanceof Error ? err.message : String(err);
+  const lower = msg.toLowerCase();
+  if (lower.includes('429') || lower.includes('resource_exhausted') || lower.includes('quota')) {
+    geminiTracker.dayErrors429 += 1;
+    geminiTracker.last429At = now;
+  }
+  geminiTracker.lastErrorMessage = msg.slice(0, 200);
+}
 
 interface AuthorizedCaller {
   uid: string;
   email: string;
   role: 'owner' | 'allowed';
+  rateLimitPerHour: number;
 }
 
-function checkRateLimit(uid: string, isOwner: boolean): boolean {
+function getUserRateSnapshot(emailLower: string, limit: number) {
   const now = Date.now();
-  const limit = isOwner ? OWNER_RATE_LIMIT_MAX : USER_RATE_LIMIT_MAX;
-  const recent = (rateBucketMap.get(uid) || []).filter((ts) => now - ts < RATE_LIMIT_WINDOW_MS);
+  const recent = (rateBucketMap.get(emailLower) || []).filter(
+    (ts) => now - ts < RATE_LIMIT_WINDOW_MS,
+  );
+  if (recent.length > 0) {
+    rateBucketMap.set(emailLower, recent);
+  } else {
+    rateBucketMap.delete(emailLower);
+  }
+  const resetInSec =
+    recent.length > 0
+      ? Math.max(1, Math.ceil((recent[0] + RATE_LIMIT_WINDOW_MS - now) / 1000))
+      : 0;
+  return {
+    used: recent.length,
+    limit,
+    remaining: Math.max(0, limit - recent.length),
+    resetInSec,
+  };
+}
+
+function consumeUserRateLimit(emailLower: string, limit: number) {
+  const now = Date.now();
+  const recent = (rateBucketMap.get(emailLower) || []).filter(
+    (ts) => now - ts < RATE_LIMIT_WINDOW_MS,
+  );
   if (recent.length >= limit) {
-    rateBucketMap.set(uid, recent);
-    return false;
+    rateBucketMap.set(emailLower, recent);
+    const resetInSec =
+      recent.length > 0
+        ? Math.max(1, Math.ceil((recent[0] + RATE_LIMIT_WINDOW_MS - now) / 1000))
+        : 60;
+    return {
+      allowed: false,
+      used: recent.length,
+      limit,
+      remaining: 0,
+      resetInSec,
+    };
   }
   recent.push(now);
-  rateBucketMap.set(uid, recent);
-  return true;
+  rateBucketMap.set(emailLower, recent);
+  const resetInSec = Math.max(1, Math.ceil((recent[0] + RATE_LIMIT_WINDOW_MS - now) / 1000));
+  return {
+    allowed: true,
+    used: recent.length,
+    limit,
+    remaining: Math.max(0, limit - recent.length),
+    resetInSec,
+  };
+}
+
+function buildQuotaStatusPayload(caller: AuthorizedCaller) {
+  const now = Date.now();
+  syncTrackerDayAndPrune(now);
+  const userRate = getUserRateSnapshot(caller.email, caller.rateLimitPerHour);
+  const cooldownMs = geminiTracker.last429At ? Math.max(0, 90_000 - (now - geminiTracker.last429At)) : 0;
+  const upstreamHealth = cooldownMs > 0 ? 'throttled' : 'healthy';
+
+  const base = {
+    user: {
+      email: caller.email,
+      role: caller.role,
+      ...userRate,
+      windowSeconds: Math.round(RATE_LIMIT_WINDOW_MS / 1000),
+    },
+    upstream: {
+      health: upstreamHealth as 'healthy' | 'throttled',
+      cooldownRemainingSec: Math.ceil(cooldownMs / 1000),
+      last429At: geminiTracker.last429At ? new Date(geminiTracker.last429At).toISOString() : null,
+      lastSuccessAt: geminiTracker.lastSuccessAt
+        ? new Date(geminiTracker.lastSuccessAt).toISOString()
+        : null,
+      lastErrorMessage: geminiTracker.lastErrorMessage,
+    },
+  };
+
+  if (caller.role !== 'owner') {
+    return base;
+  }
+
+  const perEmailUsage: Record<string, { used: number; resetInSec: number }> = {};
+  for (const [emailKey, timestamps] of rateBucketMap.entries()) {
+    const recent = timestamps.filter((ts) => now - ts < RATE_LIMIT_WINDOW_MS);
+    if (recent.length > 0) {
+      rateBucketMap.set(emailKey, recent);
+      perEmailUsage[emailKey] = {
+        used: recent.length,
+        resetInSec: Math.max(1, Math.ceil((recent[0] + RATE_LIMIT_WINDOW_MS - now) / 1000)),
+      };
+    } else {
+      rateBucketMap.delete(emailKey);
+    }
+  }
+
+  return {
+    ...base,
+    global: {
+      hasApiKey: Boolean(process.env.GEMINI_API_KEY),
+      dayKey: geminiTracker.dayKey,
+      rpmLastMinute: geminiTracker.minuteTimestamps.length,
+      requestsLastHour: geminiTracker.hourTimestamps.length,
+      dayRequests: { ...geminiTracker.dayRequests },
+      dayTokens: { ...geminiTracker.dayTokens },
+      dayErrors429: geminiTracker.dayErrors429,
+      activeUsersThisHour: Object.keys(perEmailUsage).length,
+    },
+    perEmailUsage,
+  };
 }
 
 async function checkFirestoreAllowlistForCaller(
   emailLower: string,
   idToken: string,
-): Promise<boolean> {
+): Promise<{ allowed: boolean; rateLimitPerHour: number }> {
   const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
     firebaseConfigRaw.projectId,
   )}/databases/${encodeURIComponent(
@@ -75,11 +258,26 @@ async function checkFirestoreAllowlistForCaller(
       Authorization: `Bearer ${idToken}`,
     },
   });
-  if (!res.ok) return false;
+  if (!res.ok) return { allowed: false, rateLimitPerHour: USER_RATE_LIMIT_MAX };
   const docData = (await res.json()) as {
-    fields?: { active?: { booleanValue?: boolean } };
+    fields?: {
+      active?: { booleanValue?: boolean };
+      rateLimitPerHour?: { integerValue?: string; doubleValue?: number };
+    };
   };
-  return docData?.fields?.active?.booleanValue === true;
+  const isAllowed = docData?.fields?.active?.booleanValue === true;
+  const rawLimit = Number(
+    docData?.fields?.rateLimitPerHour?.integerValue ??
+      docData?.fields?.rateLimitPerHour?.doubleValue ??
+      USER_RATE_LIMIT_MAX,
+  );
+  const clampedLimit = Number.isFinite(rawLimit)
+    ? Math.min(Math.max(Math.round(rawLimit), 5), 1000)
+    : USER_RATE_LIMIT_MAX;
+  return {
+    allowed: isAllowed,
+    rateLimitPerHour: clampedLimit,
+  };
 }
 
 async function resolveCallerAccess(req: Request): Promise<{
@@ -129,7 +327,12 @@ async function resolveCallerAccess(req: Request): Promise<{
     return {
       ok: true,
       status: 200,
-      caller: { uid: decoded.uid, email: emailLower, role: 'owner' },
+      caller: {
+        uid: decoded.uid,
+        email: emailLower,
+        role: 'owner',
+        rateLimitPerHour: OWNER_RATE_LIMIT_MAX,
+      },
     };
   }
 
@@ -137,18 +340,29 @@ async function resolveCallerAccess(req: Request): Promise<{
     return {
       ok: true,
       status: 200,
-      caller: { uid: decoded.uid, email: emailLower, role: 'allowed' },
+      caller: {
+        uid: decoded.uid,
+        email: emailLower,
+        role: 'allowed',
+        rateLimitPerHour: USER_RATE_LIMIT_MAX,
+      },
     };
   }
 
-  const allowedInFirestore = await checkFirestoreAllowlistForCaller(emailLower, idToken).catch(
-    () => false,
-  );
-  if (allowedInFirestore) {
+  const allowlistResult = await checkFirestoreAllowlistForCaller(emailLower, idToken).catch(() => ({
+    allowed: false,
+    rateLimitPerHour: USER_RATE_LIMIT_MAX,
+  }));
+  if (allowlistResult.allowed) {
     return {
       ok: true,
       status: 200,
-      caller: { uid: decoded.uid, email: emailLower, role: 'allowed' },
+      caller: {
+        uid: decoded.uid,
+        email: emailLower,
+        role: 'allowed',
+        rateLimitPerHour: allowlistResult.rateLimitPerHour,
+      },
     };
   }
 
@@ -169,13 +383,27 @@ async function requireAuthorizedUser(
     res.status(access.status).json({ error: access.error || 'Akses ditolak.' });
     return;
   }
-  if (!checkRateLimit(access.caller.uid, access.caller.role === 'owner')) {
+  (req as Request & { caller?: AuthorizedCaller }).caller = access.caller;
+  next();
+}
+
+function requireGeminiQuota(req: Request, res: Response, next: NextFunction): void {
+  const caller = (req as Request & { caller?: AuthorizedCaller }).caller;
+  if (!caller) {
+    res.status(401).json({ error: 'Autentikasi diperlukan.' });
+    return;
+  }
+  const quotaResult = consumeUserRateLimit(caller.email, caller.rateLimitPerHour);
+  res.setHeader('X-RateLimit-Limit', String(quotaResult.limit));
+  res.setHeader('X-RateLimit-Remaining', String(quotaResult.remaining));
+  res.setHeader('X-RateLimit-Reset', String(quotaResult.resetInSec));
+  if (!quotaResult.allowed) {
     res.status(429).json({
-      error: 'Batas pemakaian AI per jam untuk akun Anda telah tercapai. Silakan coba lagi nanti.',
+      error: `Batas kuota AI per jam (${quotaResult.limit} req/jam) untuk akun Anda telah tercapai. Coba lagi dalam ${Math.ceil(quotaResult.resetInSec / 60)} menit.`,
+      quota: quotaResult,
     });
     return;
   }
-  (req as Request & { caller?: AuthorizedCaller }).caller = access.caller;
   next();
 }
 
@@ -200,16 +428,39 @@ const ttsAi = new GoogleGenAI({
   },
 });
 
-async function withRetry<T>(fn: () => Promise<T>, maxRetries = 2): Promise<T> {
+function isRetryableGeminiError(err: any): boolean {
+  if (err?.retryable === true) return true;
+  const status = Number(err?.status || err?.code || 0);
+  if ([429, 500, 502, 503, 504].includes(status)) return true;
+  const msg = String(err?.message || err || '').toLowerCase();
+  return (
+    msg.includes('429') ||
+    msg.includes('resource_exhausted') ||
+    msg.includes('rate limit') ||
+    msg.includes('quota') ||
+    msg.includes('503') ||
+    msg.includes('500') ||
+    msg.includes('unavailable') ||
+    msg.includes('internal') ||
+    msg.includes('overloaded') ||
+    msg.includes('econnreset') ||
+    msg.includes('etimedout') ||
+    msg.includes('fetch failed') ||
+    msg.includes('socket hang up')
+  );
+}
+
+async function withRetry<T>(fn: () => Promise<T>, maxRetries = 3): Promise<T> {
   let lastErr: unknown;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
       return await fn();
     } catch (err: any) {
       lastErr = err;
-      const status = err?.status || err?.code;
-      if (attempt < maxRetries && (status === 429 || status === 503 || status === 500)) {
-        await new Promise((r) => setTimeout(r, 800 * Math.pow(2, attempt)));
+      if (attempt < maxRetries && isRetryableGeminiError(err)) {
+        const baseMs = 1500 * Math.pow(2, attempt);
+        const jitterMs = Math.floor(Math.random() * 450);
+        await new Promise((r) => setTimeout(r, baseMs + jitterMs));
         continue;
       }
       break;
@@ -229,7 +480,7 @@ function formatGeminiError(err: unknown): { status: number; message: string } {
   if (message.includes('RESOURCE_EXHAUSTED') || message.includes('429')) {
     return {
       status: 429,
-      message: 'Batas kuota API Gemini tercapai sementara. Silakan coba lagi beberapa saat lagi.',
+      message: 'Batas kuota permintaan API Gemini per menit tercapai sementara. Silakan coba ulang adegan ini beberapa detik lagi.',
     };
   }
   return { status: 500, message };
@@ -252,6 +503,7 @@ async function startServer() {
         isOwner: false,
         email: '',
         role: 'denied',
+        rateLimitPerHour: 0,
         reason: access.error || 'Akses dibatasi.',
       });
       return;
@@ -261,11 +513,19 @@ async function startServer() {
       isOwner: access.caller.role === 'owner',
       email: access.caller.email,
       role: access.caller.role,
+      rateLimitPerHour: access.caller.rateLimitPerHour,
+      quota: buildQuotaStatusPayload(access.caller),
     });
   });
 
+  // Live Gemini API quota & per-user remaining hourly rate limit monitor (does not consume AI quota)
+  app.get('/api/quota/status', requireAuthorizedUser, (req: Request, res: Response) => {
+    const caller = (req as Request & { caller?: AuthorizedCaller }).caller!;
+    res.json(buildQuotaStatusPayload(caller));
+  });
+
   // 1. Generate complete storytelling script, scenes, and YouTube SEO metadata
-  app.post('/api/story/generate', requireAuthorizedUser, async (req: Request, res: Response) => {
+  app.post('/api/story/generate', requireAuthorizedUser, requireGeminiQuota, async (req: Request, res: Response) => {
     try {
       const {
         topic,
@@ -311,6 +571,7 @@ Language for narration, chapter titles, and YouTube SEO: ${language}.
 Visual art direction style: ${visualStyle}.
 Make the opening hook gripping in the first 5 seconds, build narrative tension through the middle acts with frequent visual scene shifts, and end with a memorable reflection suitable for monetized educational/storytelling YouTube channels.`;
 
+      recordGeminiCallStart('story');
       const response = await withRetry(() =>
         ai.models.generateContent({
           model: 'gemini-4-hydrogen',
@@ -385,6 +646,7 @@ Return valid JSON matching the schema.`,
           },
         }),
       );
+      recordGeminiSuccess(response.usageMetadata);
 
       const parsed = JSON.parse((response.text ?? '{}').trim());
       if (Array.isArray(parsed?.scenes)) {
@@ -426,13 +688,14 @@ Return valid JSON matching the schema.`,
       }
       res.json(parsed);
     } catch (err) {
+      recordGeminiError(err);
       const formatted = formatGeminiError(err);
       res.status(formatted.status).json({ error: formatted.message });
     }
   });
 
   // 2. Generate bespoke layered cinematic SVG artwork per scene (standard-tier Gemini 4 Hydrogen)
-  app.post('/api/scene/svg', requireAuthorizedUser, async (req: Request, res: Response) => {
+  app.post('/api/scene/svg', requireAuthorizedUser, requireGeminiQuota, async (req: Request, res: Response) => {
     try {
       const {
         visualPrompt,
@@ -463,6 +726,7 @@ Return valid JSON matching the schema.`,
       ];
       const framing = framingHints[Number(sceneIndex) % framingHints.length];
 
+      recordGeminiCallStart('svg');
       const response = await withRetry(() =>
         ai.models.generateContent({
           model: 'gemini-4-hydrogen',
@@ -495,6 +759,7 @@ Visual craft rules:
           },
         }),
       );
+      recordGeminiSuccess(response.usageMetadata);
 
       const parsed = JSON.parse((response.text ?? '{}').trim());
       if (!parsed?.svgMarkup || !String(parsed.svgMarkup).includes('<svg')) {
@@ -504,13 +769,14 @@ Visual craft rules:
 
       res.json({ svgMarkup: String(parsed.svgMarkup) });
     } catch (err) {
+      recordGeminiError(err);
       const formatted = formatGeminiError(err);
       res.status(formatted.status).json({ error: formatted.message });
     }
   });
 
   // 3. Rewrite or translate a single scene narration
-  app.post('/api/scene/rewrite', requireAuthorizedUser, async (req: Request, res: Response) => {
+  app.post('/api/scene/rewrite', requireAuthorizedUser, requireGeminiQuota, async (req: Request, res: Response) => {
     try {
       const { narrationText, language = 'Indonesian', tone = 'Dokumenter Epik' } = req.body ?? {};
       if (!narrationText || typeof narrationText !== 'string') {
@@ -518,6 +784,7 @@ Visual craft rules:
         return;
       }
 
+      recordGeminiCallStart('rewrite');
       const response = await withRetry(() =>
         ai.models.generateContent({
           model: 'gemini-4-hydrogen',
@@ -535,17 +802,88 @@ Visual craft rules:
           },
         }),
       );
+      recordGeminiSuccess(response.usageMetadata);
 
       const parsed = JSON.parse((response.text ?? '{}').trim());
       res.json(parsed);
     } catch (err) {
+      recordGeminiError(err);
       const formatted = formatGeminiError(err);
       res.status(formatted.status).json({ error: formatted.message });
     }
   });
 
+  function sanitizeTtsText(raw: string): string {
+    return raw
+      .replace(/[*_`~#]+/g, ' ')
+      .replace(/\[[^\]]{1,40}\]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function splitTtsChunks(text: string, maxChunkChars = 900): string[] {
+    if (text.length <= maxChunkChars) return [text];
+    const sentences = text.split(/(?<=[.!?।。！？])\s+/);
+    const chunks: string[] = [];
+    let current = '';
+    for (const sentence of sentences) {
+      if (!sentence) continue;
+      if ((current + ' ' + sentence).trim().length <= maxChunkChars) {
+        current = (current + ' ' + sentence).trim();
+      } else {
+        if (current) chunks.push(current);
+        if (sentence.length <= maxChunkChars) {
+          current = sentence;
+        } else {
+          for (let i = 0; i < sentence.length; i += maxChunkChars) {
+            chunks.push(sentence.slice(i, i + maxChunkChars).trim());
+          }
+          current = '';
+        }
+      }
+    }
+    if (current) chunks.push(current);
+    return chunks.length > 0 ? chunks : [text.slice(0, maxChunkChars)];
+  }
+
+  function wrapPcmAsWavBuffer(pcmBuffer: Buffer, sampleRate = 24000, channels = 1, bitsPerSample = 16): Buffer {
+    const header = Buffer.alloc(44);
+    const byteRate = (sampleRate * channels * bitsPerSample) / 8;
+    const blockAlign = (channels * bitsPerSample) / 8;
+    header.write('RIFF', 0);
+    header.writeUInt32LE(36 + pcmBuffer.length, 4);
+    header.write('WAVE', 8);
+    header.write('fmt ', 12);
+    header.writeUInt32LE(16, 16);
+    header.writeUInt16LE(1, 20);
+    header.writeUInt16LE(channels, 22);
+    header.writeUInt32LE(sampleRate, 24);
+    header.writeUInt32LE(byteRate, 28);
+    header.writeUInt16LE(blockAlign, 32);
+    header.writeUInt16LE(bitsPerSample, 34);
+    header.write('data', 36);
+    header.writeUInt32LE(pcmBuffer.length, 40);
+    return Buffer.concat([header, pcmBuffer]);
+  }
+
+  function ensureWavBuffer(rawBuf: Buffer): Buffer {
+    if (rawBuf.length >= 44 && rawBuf.subarray(0, 4).toString('ascii') === 'RIFF') {
+      return rawBuf;
+    }
+    return wrapPcmAsWavBuffer(rawBuf);
+  }
+
+  function concatWavBuffers(wavBuffers: Buffer[]): Buffer {
+    if (wavBuffers.length === 1) return ensureWavBuffer(wavBuffers[0]);
+    const pcmSlices = wavBuffers.map((b) => {
+      const wav = ensureWavBuffer(b);
+      return wav.subarray(44);
+    });
+    return wrapPcmAsWavBuffer(Buffer.concat(pcmSlices));
+  }
+
   // 4. Generate WAV narration audio via Gemini 3.8 TTS (v1beta)
-  app.post('/api/scene/tts', requireAuthorizedUser, async (req: Request, res: Response) => {
+  app.post('/api/scene/tts', requireAuthorizedUser, requireGeminiQuota, async (req: Request, res: Response) => {
     try {
       const {
         text,
@@ -553,55 +891,70 @@ Visual craft rules:
         voiceStyle = 'Deep, calm, authoritative documentary storyteller',
       } = req.body ?? {};
 
-      if (!text || typeof text !== 'string' || text.trim().length < 2) {
+      const cleanText = typeof text === 'string' ? sanitizeTtsText(text) : '';
+      if (!cleanText || cleanText.length < 2) {
         res.status(400).json({ error: 'Teks narasi suara tidak boleh kosong.' });
         return;
       }
 
       const allowedVoices = ['Puck', 'Charon', 'Kore', 'Fenrir', 'Zephyr'];
       const safeVoice = allowedVoices.includes(voiceName) ? voiceName : 'Charon';
+      const safeStyle = String(voiceStyle || 'Clear cinematic documentary narrator').slice(0, 140);
+      const chunks = splitTtsChunks(cleanText, 900);
+      const wavBuffers: Buffer[] = [];
 
-      const response = await withRetry(() =>
-        ttsAi.models.generateContent({
-          model: 'gemini-3.8-flash-lite-tts',
-          contents: [
-            {
-              role: 'user',
-              parts: [
-                {
-                  text: text.trim(),
-                  speechMetadata: {
-                    style: String(voiceStyle || 'Clear cinematic documentary narrator'),
-                  },
+      recordGeminiCallStart('tts');
+      for (const chunkText of chunks) {
+        let includeStyle = true;
+        const wavBuf = await withRetry(async () => {
+          const partPayload: { text: string; speechMetadata?: { style: string } } = includeStyle
+            ? { text: chunkText, speechMetadata: { style: safeStyle } }
+            : { text: chunkText };
+
+          const response = await ttsAi.models.generateContent({
+            model: 'gemini-3.8-flash-lite-tts',
+            contents: [{ role: 'user', parts: [partPayload] }],
+            config: {
+              responseModalities: ['AUDIO'],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: { voiceName: safeVoice },
                 },
-              ],
-            },
-          ],
-          config: {
-            responseModalities: ['AUDIO'],
-            speechConfig: {
-              voiceConfig: {
-                prebuiltVoiceConfig: { voiceName: safeVoice },
               },
             },
-          },
-        }),
-      );
+          });
 
-      const parts = response.candidates?.[0]?.content?.parts ?? [];
-      const audioPart = parts.find((p) => p.inlineData?.data);
-      const base64Audio = audioPart?.inlineData?.data;
+          const cand = response.candidates?.[0];
+          const parts = cand?.content?.parts ?? [];
+          const audioPart = parts.find((p) => p.inlineData?.data);
+          const base64Audio = audioPart?.inlineData?.data;
 
-      if (!base64Audio) {
-        res.status(502).json({ error: 'Audio TTS tidak dikembalikan oleh Gemini.' });
-        return;
+          if (!base64Audio) {
+            includeStyle = false;
+            const reason = cand?.finishReason || response.promptFeedback?.blockReason || 'EMPTY_AUDIO';
+            console.error('[TTS] Missing inlineData audio:', { reason, voice: safeVoice, chars: chunkText.length });
+            const retryErr: Error & { retryable?: boolean } = new Error(
+              `Audio TTS tidak dikembalikan oleh Gemini (${String(reason)}).`,
+            );
+            retryErr.retryable = true;
+            throw retryErr;
+          }
+
+          recordGeminiSuccess(response.usageMetadata);
+          return ensureWavBuffer(Buffer.from(base64Audio, 'base64'));
+        }, 3);
+
+        wavBuffers.push(wavBuf);
       }
 
+      const combinedWav = concatWavBuffers(wavBuffers);
       res.json({
-        audioBase64: base64Audio,
-        mimeType: audioPart?.inlineData?.mimeType ?? 'audio/wav',
+        audioBase64: combinedWav.toString('base64'),
+        mimeType: 'audio/wav',
       });
     } catch (err) {
+      recordGeminiError(err);
+      console.error('[TTS] Final error:', err);
       const formatted = formatGeminiError(err);
       res.status(formatted.status).json({ error: formatted.message });
     }

@@ -264,7 +264,26 @@ export async function fetchWithAuth(input: RequestInfo | URL, init: RequestInit 
   if (token) {
     headers.set('Authorization', `Bearer ${token}`);
   }
-  return fetch(input, { ...init, headers });
+  const res = await fetch(input, { ...init, headers });
+  const limitHeader = res.headers.get('X-RateLimit-Limit');
+  const remainingHeader = res.headers.get('X-RateLimit-Remaining');
+  const resetHeader = res.headers.get('X-RateLimit-Reset');
+  if (
+    typeof window !== 'undefined' &&
+    limitHeader !== null &&
+    remainingHeader !== null
+  ) {
+    window.dispatchEvent(
+      new CustomEvent('kisahstudio:quota-header', {
+        detail: {
+          limit: Number(limitHeader),
+          remaining: Number(remainingHeader),
+          resetInSec: Number(resetHeader || 0),
+        },
+      }),
+    );
+  }
+  return res;
 }
 
 // --- Firestore CRUD Helpers (adhering strictly to firebase-blueprint.json & firestore.rules) ---
@@ -529,16 +548,26 @@ export async function fetchAllowedUsers(): Promise<AllowedUserEntry[]> {
   }
 }
 
+export const DEFAULT_ALLOWED_USER_RATE_LIMIT = 120;
+
+export function clampRateLimitPerHour(val?: number): number {
+  const num = Math.round(Number(val));
+  if (!Number.isFinite(num)) return DEFAULT_ALLOWED_USER_RATE_LIMIT;
+  return Math.min(Math.max(num, 5), 1000);
+}
+
 export async function upsertAllowedUser(
   adminUid: string,
   email: string,
   note: string,
   active = true,
+  rateLimitPerHour = DEFAULT_ALLOWED_USER_RATE_LIMIT,
 ): Promise<void> {
   const normalizedEmail = normalizeAllowedEmail(email);
   if (!isValidEmailAddress(normalizedEmail)) {
     throw new Error('Format alamat email Google tidak valid.');
   }
+  const safeLimit = clampRateLimitPerHour(rateLimitPerHour);
   const path = `allowedUsers/${normalizedEmail}`;
   const ref = doc(db, 'allowedUsers', normalizedEmail);
   try {
@@ -548,6 +577,7 @@ export async function upsertAllowedUser(
       await updateDoc(ref, {
         active: Boolean(active),
         note: cleanNote,
+        rateLimitPerHour: safeLimit,
         updatedAt: serverTimestamp(),
       });
     } else {
@@ -555,6 +585,7 @@ export async function upsertAllowedUser(
         email: normalizedEmail,
         active: Boolean(active),
         note: cleanNote,
+        rateLimitPerHour: safeLimit,
         addedBy: adminUid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),

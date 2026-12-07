@@ -52,6 +52,7 @@ export interface StoryScene {
   presetAssetKey: string;
   svgMarkup: string;
   audioStatus: 'pending' | 'ready' | 'error';
+  audioError?: string;
   // Client-side hydrated media (never pushed as large blobs to Firestore)
   localImageDataUrl?: string;
   localAudioDataUrl?: string;
@@ -104,7 +105,48 @@ export interface AllowedUserEntry {
   email: string;
   active: boolean;
   note: string;
+  rateLimitPerHour?: number;
   addedBy: string;
+}
+
+export interface GeminiQuotaStatus {
+  user: {
+    email: string;
+    role: 'owner' | 'allowed';
+    used: number;
+    limit: number;
+    remaining: number;
+    resetInSec: number;
+    windowSeconds: number;
+  };
+  upstream: {
+    health: 'healthy' | 'throttled';
+    cooldownRemainingSec: number;
+    last429At: string | null;
+    lastSuccessAt: string | null;
+    lastErrorMessage: string | null;
+  };
+  global?: {
+    hasApiKey: boolean;
+    dayKey: string;
+    rpmLastMinute: number;
+    requestsLastHour: number;
+    dayRequests: {
+      total: number;
+      story: number;
+      svg: number;
+      rewrite: number;
+      tts: number;
+    };
+    dayTokens: {
+      prompt: number;
+      candidates: number;
+      total: number;
+    };
+    dayErrors429: number;
+    activeUsersThisHour: number;
+  };
+  perEmailUsage?: Record<string, { used: number; resetInSec: number }>;
 }
 
 export interface AccessStatusInfo {
@@ -112,6 +154,8 @@ export interface AccessStatusInfo {
   isOwner: boolean;
   email: string;
   role: 'owner' | 'allowed' | 'denied';
+  rateLimitPerHour?: number;
+  quota?: GeminiQuotaStatus;
   reason?: string;
 }
 

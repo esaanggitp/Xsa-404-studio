@@ -13,6 +13,7 @@ import { User } from 'firebase/auth';
 import {
   AccessStatusInfo,
   ConfirmDialogState,
+  GeminiQuotaStatus,
   StoryProject,
   StoryScene,
   WatermarkPreset,
@@ -46,7 +47,10 @@ interface IntegrationsHubProps {
   accessToken: string | null;
   hasYouTubeScope: boolean;
   accessStatus: AccessStatusInfo | null;
+  quotaStatus: GeminiQuotaStatus | null;
+  loadingQuota?: boolean;
   onRefreshAccess: () => Promise<void>;
+  onRefreshQuota: () => Promise<void>;
   onGoogleSignIn: (mode?: GoogleSignInMode) => Promise<void>;
   project: StoryProject;
   scenes: StoryScene[];
@@ -65,7 +69,10 @@ export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
   accessToken,
   hasYouTubeScope,
   accessStatus,
+  quotaStatus,
+  loadingQuota = false,
   onRefreshAccess,
+  onRefreshQuota,
   onGoogleSignIn,
   project,
   scenes,
@@ -127,7 +134,10 @@ export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
           <AccessControlPanel
             user={user}
             accessStatus={accessStatus}
+            quotaStatus={quotaStatus}
+            loadingQuota={loadingQuota}
             onRefreshAccess={onRefreshAccess}
+            onRefreshQuota={onRefreshQuota}
           />
         )}
 
@@ -367,7 +377,10 @@ export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
       <AccessControlPanel
         user={user}
         accessStatus={accessStatus}
+        quotaStatus={quotaStatus}
+        loadingQuota={loadingQuota}
         onRefreshAccess={onRefreshAccess}
+        onRefreshQuota={onRefreshQuota}
       />
 
       {feedback && (

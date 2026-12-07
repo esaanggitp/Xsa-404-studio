@@ -344,6 +344,10 @@
           "type": "string",
           "maxLength": 100
         },
+        "rateLimitPerHour": {
+          "type": "integer",
+          "description": "Custom maximum Gemini AI requests per hour allowed for this email (5 to 1000)."
+        },
         "addedBy": {
           "type": "string",
           "minLength": 1,

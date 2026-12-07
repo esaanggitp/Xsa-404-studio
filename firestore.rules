@@ -159,11 +159,12 @@ service cloud.firestore {
 
     function isValidAllowedUser(data, emailId) {
       return data.keys().hasAll(['email', 'active', 'note', 'addedBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['email', 'active', 'note', 'addedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'active', 'note', 'addedBy', 'rateLimitPerHour', 'createdAt', 'updatedAt'])
         && isValidEmailDocId(data.email)
         && data.email == emailId
         && data.active is bool
         && data.note is string && data.note.size() <= 100
+        && (!('rateLimitPerHour' in data) || (data.rateLimitPerHour is int && data.rateLimitPerHour >= 5 && data.rateLimitPerHour <= 1000))
         && isValidId(data.addedBy) && data.addedBy == request.auth.uid
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -292,7 +293,7 @@ service cloud.firestore {
         && incoming().addedBy == existing().addedBy
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['active', 'note', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['active', 'note', 'rateLimitPerHour', 'updatedAt']);
       allow delete: if isValidEmailDocId(emailId) && isStudioAdmin();
     }
   }

@@ -18,6 +18,7 @@ import {
   AtmosphereEffect,
   CameraMotion,
   ConfirmDialogState,
+  GeminiQuotaStatus,
   MusicMood,
   StoryProject,
   StoryScene,
@@ -62,6 +63,7 @@ import { MonetizationPanel } from './components/MonetizationPanel';
 import { IntegrationsHub } from './components/IntegrationsHub';
 import { ProjectsView } from './components/ProjectsView';
 import { PreferencesControls } from './components/PreferencesControls';
+import { GeminiQuotaMonitor } from './components/GeminiQuotaMonitor';
 import {
   AppPreferencesProvider,
   formatMsg,
@@ -234,6 +236,7 @@ function StudioApp() {
   const [busyStoryboard, setBusyStoryboard] = useState(false);
   const [busyBatchVisuals, setBusyBatchVisuals] = useState(false);
   const [busyBatchMedia, setBusyBatchMedia] = useState(false);
+  const [ttsProgress, setTtsProgress] = useState<{ done: number; total: number } | null>(null);
   const [busySceneId, setBusySceneId] = useState<string | null>(null);
   const [busySaveProject, setBusySaveProject] = useState(false);
   const [exportProgress, setExportProgress] = useState({ active: false, percent: 0, label: '' });
@@ -241,7 +244,24 @@ function StudioApp() {
   const [banner, setBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
   const [accessStatus, setAccessStatus] = useState<AccessStatusInfo | null>(null);
+  const [quotaStatus, setQuotaStatus] = useState<GeminiQuotaStatus | null>(null);
+  const [loadingQuota, setLoadingQuota] = useState(false);
   const [checkingAccess, setCheckingAccess] = useState(false);
+
+  const refreshQuotaStatus = async () => {
+    setLoadingQuota(true);
+    try {
+      const res = await fetchWithAuth('/api/quota/status');
+      if (res.ok) {
+        const data = (await res.json()) as GeminiQuotaStatus;
+        setQuotaStatus(data);
+      }
+    } catch {
+      // ignore transient network errors on background monitor refresh
+    } finally {
+      setLoadingQuota(false);
+    }
+  };
 
   const refreshAccessStatus = async () => {
     setCheckingAccess(true);
@@ -249,12 +269,46 @@ function StudioApp() {
       const res = await fetchWithAuth('/api/access/status');
       const data = (await res.json()) as AccessStatusInfo;
       setAccessStatus(data);
+      if (data?.quota) {
+        setQuotaStatus(data.quota);
+      }
     } catch {
       setAccessStatus(null);
     } finally {
       setCheckingAccess(false);
     }
   };
+
+  useEffect(() => {
+    const onQuotaHeader = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ limit: number; remaining: number; resetInSec: number }>)
+        .detail;
+      if (!detail || !Number.isFinite(detail.limit)) return;
+      setQuotaStatus((prev) =>
+        prev
+          ? {
+              ...prev,
+              user: {
+                ...prev.user,
+                limit: detail.limit,
+                remaining: detail.remaining,
+                used: Math.max(0, detail.limit - detail.remaining),
+                resetInSec: detail.resetInSec,
+              },
+            }
+          : prev,
+      );
+    };
+    window.addEventListener('kisahstudio:quota-header', onQuotaHeader);
+    return () => window.removeEventListener('kisahstudio:quota-header', onQuotaHeader);
+  }, []);
+
+  useEffect(() => {
+    if (user && activeTab === 'integrations') {
+      refreshQuotaStatus();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, user?.uid]);
 
   useEffect(() => {
     testFirestoreConnection();
@@ -286,6 +340,7 @@ function StudioApp() {
         }
       } else {
         setAccessStatus(null);
+        setQuotaStatus(null);
         setCheckingAccess(false);
       }
     });
@@ -455,15 +510,23 @@ function StudioApp() {
       });
     } finally {
       setBusyStoryboard(false);
+      refreshQuotaStatus();
     }
   };
 
-  const handleGenerateSceneTts = async (idx: number) => {
-    if (!ensureAiAccessOrNotify()) return;
-    const target = scenes[idx];
-    if (!target) return;
+  const handleGenerateSceneTts = async (
+    idx: number,
+    options?: { silentBanner?: boolean; sceneOverride?: StoryScene },
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (!ensureAiAccessOrNotify()) {
+      return { ok: false, error: t.messages.aiRestricted };
+    }
+    const target = options?.sceneOverride || scenes[idx];
+    if (!target) return { ok: false, error: t.messages.ttsFailed };
     setBusySceneId(target.id);
-    setBanner(null);
+    if (!options?.silentBanner) {
+      setBanner(null);
+    }
     try {
       const res = await fetchWithAuth('/api/scene/tts', {
         method: 'POST',
@@ -490,19 +553,41 @@ function StudioApp() {
         // keep estimated duration
       }
 
-      updateSceneAt(idx, {
-        localAudioDataUrl: dataUrl,
-        audioStatus: 'ready',
-        durationSec: realDur,
-      });
+      setScenes((prev) =>
+        prev.map((s) =>
+          s.id === target.id
+            ? {
+                ...s,
+                localAudioDataUrl: dataUrl,
+                audioStatus: 'ready',
+                audioError: undefined,
+                durationSec: realDur,
+              }
+            : s,
+        ),
+      );
+      return { ok: true };
     } catch (err) {
-      updateSceneAt(idx, { audioStatus: 'error' });
-      setBanner({
-        type: 'err',
-        text: err instanceof Error ? err.message : t.messages.ttsErr,
-      });
+      const errMsg = err instanceof Error ? err.message : t.messages.ttsErr;
+      setScenes((prev) =>
+        prev.map((s) =>
+          s.id === target.id
+            ? { ...s, audioStatus: 'error', audioError: errMsg }
+            : s,
+        ),
+      );
+      if (!options?.silentBanner) {
+        setBanner({
+          type: 'err',
+          text: errMsg,
+        });
+      }
+      return { ok: false, error: errMsg };
     } finally {
       setBusySceneId(null);
+      if (!options?.silentBanner) {
+        refreshQuotaStatus();
+      }
     }
   };
 
@@ -566,6 +651,7 @@ function StudioApp() {
       }
     } finally {
       setBusyBatchVisuals(false);
+      refreshQuotaStatus();
     }
   };
 
@@ -607,6 +693,7 @@ function StudioApp() {
       });
     } finally {
       setBusySceneId(null);
+      refreshQuotaStatus();
     }
   };
 
@@ -640,25 +727,89 @@ function StudioApp() {
       });
     } finally {
       setBusySceneId(null);
+      refreshQuotaStatus();
     }
   };
 
   const handleBatchProduceAllAudioAndArt = async () => {
     if (scenes.length === 0) return;
+    if (!ensureAiAccessOrNotify()) return;
+
+    const pendingIndices = scenes
+      .map((s, idx) => ({ s, idx }))
+      .filter(({ s }) => s.audioStatus !== 'ready' || !s.localAudioDataUrl)
+      .map(({ idx }) => idx);
+
+    // If every scene already has ready audio, regenerate all; otherwise generate only missing/failed scenes
+    const queue = pendingIndices.length > 0 ? pendingIndices : scenes.map((_, idx) => idx);
+
     setBusyBatchMedia(true);
+    setTtsProgress({ done: 0, total: queue.length });
     setBanner(null);
+
     try {
-      for (let i = 0; i < scenes.length; i++) {
-        setActiveSceneIndex(i);
-        await handleGenerateSceneTts(i);
+      let doneCount = 0;
+      const failedItems: { idx: number; error: string }[] = [];
+
+      for (const idx of queue) {
+        setActiveSceneIndex(idx);
+        const result = await handleGenerateSceneTts(idx, {
+          silentBanner: true,
+          sceneOverride: scenes[idx],
+        });
+        if (result.ok) {
+          doneCount += 1;
+        } else {
+          failedItems.push({ idx, error: result.error || t.messages.ttsErr });
+        }
+        setTtsProgress({ done: doneCount, total: queue.length });
+        if (queue.length > 1) {
+          await new Promise((r) => setTimeout(r, 450));
+        }
       }
-      updateProject({ status: 'ready' });
-      setBanner({
-        type: 'ok',
-        text: t.messages.batchTtsDone,
-      });
+
+      // Automatic second recovery pass for any transient failures
+      const remainingFailed: { idx: number; error: string }[] = [];
+      if (failedItems.length > 0) {
+        await new Promise((r) => setTimeout(r, 1500));
+        for (const item of failedItems) {
+          setActiveSceneIndex(item.idx);
+          const retryRes = await handleGenerateSceneTts(item.idx, {
+            silentBanner: true,
+            sceneOverride: scenes[item.idx],
+          });
+          if (retryRes.ok) {
+            doneCount += 1;
+            setTtsProgress({ done: doneCount, total: queue.length });
+          } else {
+            remainingFailed.push({ idx: item.idx, error: retryRes.error || item.error });
+          }
+          await new Promise((r) => setTimeout(r, 500));
+        }
+      }
+
+      if (remainingFailed.length === 0) {
+        updateProject({ status: 'ready' });
+        setBanner({
+          type: 'ok',
+          text: t.messages.batchTtsDone,
+        });
+      } else {
+        const failedSceneNums = remainingFailed.map((f) => f.idx + 1).join(', ');
+        setBanner({
+          type: 'err',
+          text: formatMsg(t.messages.batchTtsPartial, {
+            ok: doneCount,
+            total: queue.length,
+            failed: failedSceneNums,
+            reason: remainingFailed[0].error,
+          }),
+        });
+      }
     } finally {
       setBusyBatchMedia(false);
+      setTtsProgress(null);
+      refreshQuotaStatus();
     }
   };
 
@@ -939,24 +1090,15 @@ function StudioApp() {
 
         {activeTab === 'studio' && (
           <>
-            {accessStatus?.isOwner && (
-              <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-xl border border-neutral-200 dark:border-white/8 bg-white dark:bg-[#141821] text-xs shadow-xs dark:shadow-none">
-                <span className="text-neutral-700 dark:text-neutral-300">
-                  {t.studio.ownerBannerPrefix} (
-                  <span className="text-amber-700 dark:text-[#E5A93C] font-medium">
-                    {user.email}
-                  </span>
-                  ) · {t.studio.ownerBannerSuffix}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('integrations')}
-                  className="px-3 py-1 border border-neutral-300 text-neutral-800 hover:bg-neutral-100 dark:border-white/15 rounded-lg dark:text-neutral-200 dark:hover:bg-white/5 transition-colors cursor-pointer"
-                >
-                  {t.studio.manageAccess}
-                </button>
-              </div>
-            )}
+            <GeminiQuotaMonitor
+              quota={quotaStatus}
+              loading={loadingQuota}
+              compact
+              onRefresh={refreshQuotaStatus}
+              onManageAccess={
+                accessStatus?.isOwner ? () => setActiveTab('integrations') : undefined
+              }
+            />
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               {/* Left Sidebar: Story Prompt & Scene Builder */}
@@ -1245,21 +1387,40 @@ function StudioApp() {
                       </span>
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={handleBatchProduceAllAudioAndArt}
-                      disabled={busyBatchMedia || scenes.length === 0}
-                      className="w-full flex items-center justify-center gap-2 px-4 py-2 text-xs font-medium border border-neutral-300 text-neutral-800 hover:bg-neutral-100 dark:border-white/15 dark:text-white dark:hover:bg-white/5 disabled:opacity-50 rounded-lg transition-colors"
-                    >
-                      {busyBatchMedia ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <AudioLines className="w-3.5 h-3.5 text-amber-600 dark:text-[#E5A93C]" />
-                      )}
-                      <span>
-                        {busyBatchMedia ? t.studio.btnGeneratingTtsAll : t.studio.btnGenerateTtsAll}
-                      </span>
-                    </button>
+                    {(() => {
+                      const failedCount = scenes.filter((s) => s.audioStatus === 'error').length;
+                      const pendingCount = scenes.filter(
+                        (s) => s.audioStatus !== 'ready' || !s.localAudioDataUrl,
+                      ).length;
+                      const btnLabel = busyBatchMedia
+                        ? ttsProgress
+                          ? formatMsg(t.studio.btnGeneratingTtsProgress, {
+                              done: ttsProgress.done,
+                              total: ttsProgress.total,
+                            })
+                          : t.studio.btnGeneratingTtsAll
+                        : failedCount > 0
+                          ? formatMsg(t.studio.btnRetryFailedTts, { count: failedCount })
+                          : pendingCount > 0 && pendingCount < scenes.length
+                            ? formatMsg(t.studio.btnGenerateTtsMissing, { count: pendingCount })
+                            : t.studio.btnGenerateTtsAll;
+
+                      return (
+                        <button
+                          type="button"
+                          onClick={handleBatchProduceAllAudioAndArt}
+                          disabled={busyBatchMedia || scenes.length === 0}
+                          className="w-full flex items-center justify-center gap-2 px-4 py-2 text-xs font-medium border border-neutral-300 text-neutral-800 hover:bg-neutral-100 dark:border-white/15 dark:text-white dark:hover:bg-white/5 disabled:opacity-50 rounded-lg transition-colors"
+                        >
+                          {busyBatchMedia ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <AudioLines className="w-3.5 h-3.5 text-amber-600 dark:text-[#E5A93C]" />
+                          )}
+                          <span>{btnLabel}</span>
+                        </button>
+                      );
+                    })()}
                   </div>
                 </section>
 
@@ -1352,9 +1513,17 @@ function StudioApp() {
                                 <p className="text-[11px] text-neutral-500 mt-1 font-mono tabular-nums truncate">
                                   {s.durationSec}s · {s.cameraMotion} ·{' '}
                                   {s.atmosphereEffect || 'sunbeams'} ·{' '}
-                                  {s.audioStatus === 'ready'
-                                    ? t.studio.audioReady
-                                    : t.studio.audioPending}
+                                  {s.audioStatus === 'ready' ? (
+                                    <span className="text-emerald-600 dark:text-emerald-400">
+                                      {t.studio.audioReady}
+                                    </span>
+                                  ) : s.audioStatus === 'error' ? (
+                                    <span className="text-red-600 dark:text-red-400">
+                                      {t.studio.audioError}
+                                    </span>
+                                  ) : (
+                                    t.studio.audioPending
+                                  )}
                                 </p>
                               </div>
                             </button>
@@ -1539,11 +1708,26 @@ function StudioApp() {
                           updateSceneAt(activeSceneIndex, {
                             narrationText: e.target.value,
                             audioStatus: 'pending',
+                            audioError: undefined,
                           })
                         }
                         className="w-full px-3 py-2 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-white/10 rounded-lg text-neutral-900 dark:text-white focus:outline-none focus:border-[#E5A93C]"
                       />
                     </div>
+
+                    {activeScene.audioStatus === 'error' && activeScene.audioError && (
+                      <div className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg border border-red-200 bg-red-50 text-red-700 dark:border-red-500/30 dark:bg-red-950/35 dark:text-red-300 text-xs">
+                        <span>{activeScene.audioError}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleGenerateSceneTts(activeSceneIndex)}
+                          disabled={busySceneId === activeScene.id}
+                          className="px-2.5 py-1 rounded bg-red-600 text-white hover:bg-red-700 text-[11px] font-medium shrink-0 cursor-pointer"
+                        >
+                          {t.studio.btnSceneTts}
+                        </button>
+                      </div>
+                    )}
 
                     {/* Visual Source Selector */}
                     <div className="space-y-2.5">
@@ -1682,7 +1866,10 @@ function StudioApp() {
             accessToken={accessToken}
             hasYouTubeScope={hasYouTubeScope}
             accessStatus={accessStatus}
+            quotaStatus={quotaStatus}
+            loadingQuota={loadingQuota}
             onRefreshAccess={refreshAccessStatus}
+            onRefreshQuota={refreshQuotaStatus}
             onGoogleSignIn={async (mode) => {
               await handleGoogleLogin(mode);
             }}

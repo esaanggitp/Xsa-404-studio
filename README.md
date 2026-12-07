@@ -19,7 +19,7 @@ Studio produksi video storytelling YouTube berbasis AI untuk membuat naskah mult
 - **Efek Atmosfer:** `sunbeams`, `embers`, `mist`, `stars`, `rain` (hujan & kilat halus), `snow`, dan `light-leak`.
 
 ### 3. Sulih Suara & Musik Latar Bebas Hak Cipta
-- **Sulih Suara AI Multi-Karakter:** Pilihan suara narator (`Charon`, `Kore`, `Fenrir`, `Puck`, `Zephyr`) dengan kualitas audio WAV dan pemutaran sinkron per adegan.
+- **Sulih Suara AI Multi-Karakter:** Pilihan suara narator (`Charon`, `Kore`, `Fenrir`, `Puck`, `Zephyr`) dengan normalisasi teks otomatis, pemecahan naskah panjang, retry otomatis saat batas kuota sementara, pengulangan khusus adegan yang gagal, serta kualitas audio WAV siap putar per adegan.
 - **Musik Latar Sintesis Orisinal:** Audio ambient prosedural berbasis Web Audio API (`ancient-mystic`, `epic-orchestral`, `deep-cosmos`, `gentle-history`, atau tanpa musik) yang aman dari klaim hak cipta.
 
 ### 4. Studio Watermark & Sinkronisasi YouTube
@@ -36,11 +36,11 @@ Studio produksi video storytelling YouTube berbasis AI untuk membuat naskah mult
   - **Google Calendar:** Jadwalkan tanggal rilis episode.
   - **YouTube:** Unggah video beserta judul, deskripsi, dan tag SEO langsung ke channel Anda.
 
-### 6. Halaman Login Awal (Login Sekali Saja) & Kontrol Akses AI
+### 6. Halaman Login Awal (Login Sekali Saja), Kontrol Akses & Monitor Kuota Gemini
 - **Halaman Pembuka Login Google:** Saat pertama kali dibuka, aplikasi menampilkan halaman login terlebih dahulu. Sesi login tersimpan persisten di browser (`browserLocalPersistence`) sehingga pengguna cukup masuk satu kali dan langsung diarahkan ke studio pada kunjungan berikutnya.
 - **Wajib Login Google Terverifikasi:** Seluruh endpoint Gemini AI di server memverifikasi Firebase ID Token pengguna sebelum memproses permintaan.
-- **Daftar Izin Email (Allowlist) Pemilik:** Hanya email pemilik studio atau email Google yang didaftarkan melalui panel **Kontrol Akses AI** di tab **Integrasi** (maupun variabel `ALLOWED_EMAILS`) yang dapat masuk ke studio dan menggunakan kuota AI.
-- **Rate Limiter Per Pengguna:** Pembatasan jumlah permintaan AI per jam untuk mencegah pemborosan kuota otomatis maupun penyalahgunaan.
+- **Daftar Izin Email & Rate Limit Per Email:** Pemilik dapat menambahkan, mengedit catatan peran, serta mengatur batas **rate limit per jam (5–1000 req/jam)** untuk masing-masing email Google yang terdaftar melalui panel **Kontrol Akses AI** di tab **Integrasi**.
+- **Monitor Sisa Limit Kuota Gemini Real-Time:** Bilah status di tab **Studio** dan panel **Monitor Kuota & Rate Limit Gemini** menampilkan sisa kuota per jam akun Anda, hitung mundur reset jendela waktu, status kesehatan API Gemini (`Normal` / `Cooldown 429`), serta statistik pemakaian global pemilik (RPM 1 menit, total permintaan hari ini per fitur, konsumsi token, dan pemakaian aktif tiap email terdaftar).
 
 ### 7. Antarmuka Dwi-Bahasa (ID / EN) & Mode Tema Tampilan
 - **Pilihan Bahasa Antarmuka:** Pengguna dapat beralih secara instan antara **Bahasa Indonesia (`ID`)** dan **English (`EN`)** langsung dari halaman login maupun bilah navigasi utama.
@@ -76,7 +76,8 @@ Studio produksi video storytelling YouTube berbasis AI untuk membuat naskah mult
     │   ├── WatermarkStudio.tsx  # Editor watermark + Sinkron Logo dari YouTube
     │   ├── MonetizationPanel.tsx# Checklist monetisasi, ekspor .srt, thumbnail, & SEO
     │   ├── IntegrationsHub.tsx  # Koneksi Google Workspace & YouTube
-    │   ├── AccessControlPanel.tsx# Manajemen daftar izin email pengguna (Allowlist AI)
+    │   ├── AccessControlPanel.tsx# Manajemen daftar izin email & edit rate limit per email
+    │   ├── GeminiQuotaMonitor.tsx# Monitor sisa kuota AI, reset timer, RPM & token Gemini
     │   ├── LoginGate.tsx        # Halaman login awal persisten & gerbang izin akses
     │   ├── PreferencesControls.tsx# Pengalih bahasa antarmuka (ID/EN) & tema tampilan
     │   ├── ProjectsView.tsx     # Manajemen daftar proyek tersimpan
@@ -145,7 +146,8 @@ Studio produksi video storytelling YouTube berbasis AI untuk membuat naskah mult
 | Method | Endpoint | Fungsi |
 | :--- | :--- | :--- |
 | `GET` | `/api/health` | Memeriksa status server dan ketersediaan `GEMINI_API_KEY`. |
-| `GET` | `/api/access/status` | Memeriksa status izin akses AI untuk pengguna Google yang sedang login. |
+| `GET` | `/api/access/status` | Memeriksa status izin akses AI, rate limit akun, serta ringkasan kuota untuk pengguna yang sedang login. |
+| `GET` | `/api/quota/status` | Mengambil sisa kuota per jam, hitung mundur reset, kesehatan API Gemini, serta statistik RPM/token/pemakaian per email *(khusus pemilik)*. |
 | `POST` | `/api/story/generate` | Membuat judul, metadata SEO YouTube, serta daftar adegan lengkap dengan durasi, gerak kamera, dan efek atmosfer *(dilindungi allowlist & rate limit)*. |
 | `POST` | `/api/scene/svg` | Menghasilkan ilustrasi SVG sinematik unik per adegan sesuai gaya visual dan narasi *(dilindungi allowlist & rate limit)*. |
 | `POST` | `/api/scene/rewrite` | Menyusun ulang atau menerjemahkan narasi satu adegan dengan gaya bahasa dokumenter *(dilindungi allowlist & rate limit)*. |
